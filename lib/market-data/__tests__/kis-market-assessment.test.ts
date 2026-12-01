@@ -273,7 +273,7 @@ describe('market source acquisition v2', () => {
     expect(night?.change).toBeCloseTo(9);
     expect(night?.changePct).toBeCloseTo(9 / 1115.62 * 100);
   });
-  it.each(['1115.60', '1115.64', 'bad'])('rejects a night base that does not match the session day close: %s', async nightBase => {
+  it.each(['1114.40', '1116.84', 'bad'])('rejects a night base that does not match the session day close: %s', async nightBase => {
     vi.stubGlobal('fetch', providerMock({ dayChartPrice: '1115.62', dayPreviousClose: '1106.62', nightBase, dailyRows: [
       { stck_bsop_date: '20260908', futs_prpr: '1115.62' }, { stck_bsop_date: '20260907', futs_prpr: '1106.62' },
     ] }));
@@ -286,6 +286,21 @@ describe('market source acquisition v2', () => {
     const night = (await getKisMarketAssessmentSnapshot()).nightSession.kospiMiniFutures;
     expect(night?.price).toBe(1124.62);
     expect(night?.change).toBeCloseTo(9);
+  });
+  it('accepts a settlement base a few ticks off the day close (KOSPI200 mini, 2026-11-30)', async () => {
+    vi.stubGlobal('fetch', providerMock({ dayChartPrice: '808.14', dayPreviousClose: '756.96', nightBase: '808.20', nightChartPrice: '814.12', dailyRows: [
+      { stck_bsop_date: '20260908', futs_prpr: '808.14' }, { stck_bsop_date: '20260907', futs_prpr: '756.96' },
+    ] }));
+    const night = (await getKisMarketAssessmentSnapshot()).nightSession.kospiMiniFutures;
+    expect(night?.price).toBe(814.12);
+    expect(night?.change).toBeCloseTo(5.98);
+    expect(night?.changePct).toBeCloseTo(5.98 / 808.14 * 100);
+  });
+  it('rejects a night base nearer the previous session close', async () => {
+    vi.stubGlobal('fetch', providerMock({ dayChartPrice: '1115.62', dayPreviousClose: '1115.00', nightBase: '1115.10', nightChartPrice: '1124.62', dailyRows: [
+      { stck_bsop_date: '20260908', futs_prpr: '1115.62' }, { stck_bsop_date: '20260907', futs_prpr: '1115.00' },
+    ] }));
+    expect((await getKisMarketAssessmentSnapshot()).nightSession.kospiMiniFutures).toBeNull();
   });
   it('checks the night date against daily closes even when the day minute is unavailable', async () => {
     vi.stubGlobal('fetch', providerMock({ dayChartFailure: true, nightChartDate: '20260908' }));

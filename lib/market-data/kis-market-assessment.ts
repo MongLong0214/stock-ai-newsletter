@@ -1053,6 +1053,18 @@ async function getDomesticIndexFutures(product: DomesticIndexFuturesProduct): Pr
   return { snapshot, dailyCloses };
 }
 
+// The night session opens from the day-session settlement price, which for KOSPI200 mini can sit a few
+// ticks away from the last day trade (2026-11-30: settlement 808.20 vs close 808.14). An exact match
+// rejected those sessions, so the base only has to be near its own session close and nearer to it
+// than to the previous session close.
+const NIGHT_BASE_TOLERANCE_RATIO = 0.001;
+
+function isNightBaseForSession(base: number, sessionClose: number, previousClose: number | undefined): boolean {
+  const gap = Math.abs(base - sessionClose);
+  if (gap > Math.max(0.01, sessionClose * NIGHT_BASE_TOLERANCE_RATIO) + 1e-9) return false;
+  return previousClose === undefined || gap <= Math.abs(base - previousClose);
+}
+
 async function getNightDomesticIndexFutures(day: Kospi200MiniFuturesSnapshot, dailyCloses: Array<{ date: string; price: number }>): Promise<Kospi200MiniFuturesSnapshot | null> {
   const response = await kisGet<KisMiniFuturesPriceResponse>(
     '/uapi/domestic-futureoption/v1/quotations/inquire-price',
@@ -1070,7 +1082,8 @@ async function getNightDomesticIndexFutures(day: Kospi200MiniFuturesSnapshot, da
   }).format(now);
   if (observation.sessionDate === formatKisDate(now) && currentKstTime < '15:45') return null;
   const dayClose = dailyCloses.find(row => row.date === observation.sessionDate)?.price;
-  if (!dayClose || Math.abs(base - dayClose) > 0.01 + 1e-9) return null;
+  const previousClose = dailyCloses.find(row => row.date < observation.sessionDate)?.price;
+  if (!dayClose || !isNightBaseForSession(base, dayClose, previousClose)) return null;
   const change = observation.price - dayClose;
   return withDirectValidation({
     code: day.code,
