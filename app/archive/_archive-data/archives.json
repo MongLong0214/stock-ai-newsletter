@@ -2,6 +2,77 @@
   "newsletters": [
     {
       "type": "stock",
+      "date": "2026-12-04",
+      "stocks": [
+        {
+          "ticker": "KOSDAQ:417840",
+          "name": "저스템",
+          "close_price": 11240,
+          "rationale": "2026-12-03 종가 11,240원|전일 대비 +7.3% 상승|시가 대비 +6.0% 양봉|20일선 10,255원·종가 9.6% 위|60일선 13,628원·종가 17.5% 아래|최근 5거래일 종가 +29.0%|최근 20거래일 종가 +8.6%|20거래일 KOSPI 대비 +6.1%p|직전 20거래일 장중 고점 12,460원까지 +10.9%|직전 60거래일 최고 종가 20,900원까지 +85.9%|거래량 20일 평균의 0.99배|최근 60거래일 중 거래량 상위 54.2%|당일 범위 종가 85.5%·윗꼬리 14.5%|ATR14 평균 변동폭 8.4%·약 939원(갭 포함)|RSI14 51.2 중립|MACD 모멘텀 +2.70%(종가 대비)|20일 평균 거래대금 추정 81.3억원|52주(252거래일) 종가 범위 45.8% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 62,
+            "momentum_score": 49,
+            "volume_score": 50,
+            "volatility_score": 46,
+            "pattern_score": 56,
+            "sentiment_score": 61,
+            "overall_score": 70,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 1,
+            "objective": "compositeUtility"
+          }
+        },
+        {
+          "ticker": "KOSPI:000670",
+          "name": "영풍",
+          "close_price": 27900,
+          "rationale": "2026-12-03 종가 27,900원|전일 대비 +5.5% 상승|시가 대비 +6.1% 양봉|20일선 27,325원·종가 2.1% 위|60일선 34,348원·종가 18.8% 아래|최근 5거래일 종가 +13.2%|최근 20거래일 종가 -9.9%|20거래일 KOSPI 대비 -12.4%p|직전 20거래일 장중 고점 32,250원까지 +15.6%|직전 60거래일 최고 종가 50,500원까지 +81.0%|거래량 20일 평균의 0.72배|최근 60거래일 중 거래량 상위 45.8%|당일 범위 종가 100.0%·윗꼬리 0.0%|ATR14 평균 변동폭 5.7%·약 1,581원(갭 포함)|RSI14 46.8 중립|MACD 모멘텀 +1.74%(종가 대비)|20일 평균 거래대금 추정 17.8억원|52주(252거래일) 종가 범위 8.0% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 62,
+            "momentum_score": 51,
+            "volume_score": 50,
+            "volatility_score": 52,
+            "pattern_score": 52,
+            "sentiment_score": 56,
+            "overall_score": 68,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 2,
+            "objective": "compositeUtility"
+          }
+        },
+        {
+          "ticker": "KOSPI:088350",
+          "name": "한화생명",
+          "close_price": 3970,
+          "rationale": "2026-12-03 종가 3,970원|전일 대비 +2.3% 상승|시가 대비 +2.8% 양봉|20일선 3,721원·종가 6.7% 위|60일선 4,616원·종가 14.0% 아래|최근 5거래일 종가 +13.8%|최근 20거래일 종가 -2.7%|20거래일 KOSPI 대비 -5.2%p|직전 20거래일 장중 고점 4,240원까지 +6.8%|직전 60거래일 최고 종가 6,020원까지 +51.6%|거래량 20일 평균의 1.00배|최근 60거래일 중 거래량 상위 55.8%|당일 범위 종가 95.7%·윗꼬리 4.3%|ATR14 평균 변동폭 4.1%·약 163원(갭 포함)|RSI14 52.6 중립|MACD 모멘텀 +2.18%(종가 대비)|20일 평균 거래대금 추정 82.4억원|52주(252거래일) 종가 범위 28.1% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 55,
+            "momentum_score": 51,
+            "volume_score": 51,
+            "volatility_score": 52,
+            "pattern_score": 52,
+            "sentiment_score": 59,
+            "overall_score": 66,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 3,
+            "objective": "compositeUtility"
+          }
+        }
+      ],
+      "sentAt": "2026-12-03T22:31:38.215+00:00",
+      "subscriberCount": 333
+    },
+    {
+      "type": "stock",
       "date": "2026-12-03",
       "stocks": [
         {
@@ -15291,5 +15362,5 @@
       "subscriberCount": 21
     }
   ],
-  "lastUpdated": "2026-12-02T22:32:49.786Z"
+  "lastUpdated": "2026-12-03T22:32:54.341Z"
 }
