@@ -1,7 +1,7 @@
 'use client'
 
 import { motion } from 'framer-motion'
-import { TrendingUp, AlertTriangle, Sparkles, Zap } from 'lucide-react'
+import { TrendingUp, TrendingDown, AlertTriangle, Sparkles, Zap } from 'lucide-react'
 import Link from 'next/link'
 import type { ThemeRanking } from '@/lib/tli/types'
 import { formatKoreanDate } from '@/lib/tli/date-utils'
@@ -49,6 +49,14 @@ function computeSignals(ranking: ThemeRanking): SignalData[] {
       borderColor: 'border-orange-500/20',
       bgColor: 'bg-orange-500/5',
       textColor: 'text-orange-400',
+    },
+    // 하락 단계(STAGE_CONFIG.Decline)와 같은 색
+    cooling: {
+      icon: TrendingDown,
+      color: '#F59E0B',
+      borderColor: 'border-amber-500/20',
+      bgColor: 'bg-amber-500/5',
+      textColor: 'text-amber-400',
     },
   }
 

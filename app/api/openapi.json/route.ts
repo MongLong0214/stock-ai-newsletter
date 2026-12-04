@@ -600,7 +600,7 @@ export function GET() {
           properties: {
             key: {
               type: 'string',
-              enum: ['movers', 'peak', 'emerging', 'reigniting'],
+              enum: ['movers', 'peak', 'emerging', 'reigniting', 'cooling'],
             },
             title: { type: 'string' },
             themes: {

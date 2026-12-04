@@ -49,7 +49,7 @@ export interface ThemeSignalItem {
 }
 
 export interface ThemeSignalCard {
-  key: 'movers' | 'peak' | 'emerging' | 'reigniting'
+  key: 'movers' | 'peak' | 'emerging' | 'reigniting' | 'cooling'
   title: string
   themes: ThemeSignalItem[]
 }
