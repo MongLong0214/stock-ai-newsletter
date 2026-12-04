@@ -123,7 +123,7 @@ function StatsOverview({ summary, avgStockChange }: StatsOverviewProps) {
             </div>
           </div>
 
-          {/* 테마주 등락 */}
+          {/* 테마주 평균 등락 */}
           {avgStockChange != null && (
             <div className={cn('relative flex items-center gap-2', SEPARATOR_BEFORE_CLASSES)}>
               <div
@@ -144,7 +144,7 @@ function StatsOverview({ summary, avgStockChange }: StatsOverviewProps) {
                 />
               </div>
               <div>
-                <p className="text-xs text-slate-500 font-mono uppercase tracking-wider">테마주 등락</p>
+                <p className="text-xs text-slate-500 font-mono uppercase tracking-wider">테마주 평균 등락</p>
                 <p
                   className={cn(
                     'text-lg font-bold font-mono',
@@ -154,9 +154,7 @@ function StatsOverview({ summary, avgStockChange }: StatsOverviewProps) {
                   )}
                 >
                   {avgStockChange > 0 ? '+' : ''}{avgStockChange.toFixed(2)}%
-                </p>
-                <p className="text-[10px] text-slate-500 font-mono">관련주 평균</p>
-              </div>
+                </p>              </div>
             </div>
           )}
         </div>
