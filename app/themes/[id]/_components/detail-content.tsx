@@ -18,14 +18,16 @@ import { DetailError } from './detail-error'
 import { useGetThemeDetail } from '../_services/use-get-theme-detail'
 import { useKisStockSnapshots } from './stock-list-kis'
 import type { Stock } from './stock-list-utils'
+import type { ThemeDetail } from '@/lib/tli/types'
 
 interface DetailContentProps {
   id: string
+  initialData?: ThemeDetail
 }
 
-function DetailContent({ id }: DetailContentProps) {
+function DetailContent({ id, initialData }: DetailContentProps) {
   const shouldReduceMotion = useReducedMotion()
-  const { data: theme, isLoading, error } = useGetThemeDetail(id)
+  const { data: theme, isLoading, error } = useGetThemeDetail(id, initialData)
   const { liveSnapshots, liveStatus } = useKisStockSnapshots(theme?.stocks ?? [])
 
   const liveStocks = useMemo<Stock[]>(() => (

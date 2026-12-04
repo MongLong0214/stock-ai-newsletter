@@ -2,6 +2,7 @@ import { MetadataRoute } from 'next';
 import { getServerSupabaseClient } from '@/lib/supabase/server-client';
 import { fetchAllRows } from '@/lib/supabase/paginate';
 import { siteConfig } from '@/lib/constants/seo/config';
+import { getKSTDateString } from '@/lib/tli/date-utils';
 import { isValidBlogSlug } from './blog/_utils/slug-validator';
 import { isOwnBlogImageUrl } from './blog/_utils/markdown-visuals';
 
@@ -95,13 +96,42 @@ async function getActiveThemeIds(): Promise<{ id: string; updated_at: string | n
   }
 }
 
+// 테마 페이지 본문(점수·단계·관련주)은 점수 산출과 함께 매일 바뀐다. themes.updated_at은 테마 메타를
+// 고칠 때만 바뀌어(240개 중 237개가 몇 달째 같은 날) lastmod로 쓰면 신선도 신호가 틀린다.
+const THEME_LASTMOD_WINDOW_DAYS = 14;
+
+/** 테마별 최신 점수 산출 시각. 조회 실패 시 빈 Map → 테마 updated_at으로 폴백(URL은 유지). */
+async function getLatestThemeScoreDates(): Promise<Map<string, string>> {
+  try {
+    const supabase = getServerSupabaseClient();
+    const rows = await fetchAllRows<{ theme_id: string; calculated_at: string }>((from, to) =>
+      supabase
+        .from('lifecycle_scores')
+        .select('theme_id, calculated_at')
+        .gte('calculated_at', getKSTDateString(-THEME_LASTMOD_WINDOW_DAYS))
+        .order('calculated_at', { ascending: false })
+        .range(from, to),
+    );
+    const latest = new Map<string, string>();
+    for (const row of rows) {
+      const prev = latest.get(row.theme_id);
+      if (!prev || row.calculated_at > prev) latest.set(row.theme_id, row.calculated_at);
+    }
+    return latest;
+  } catch (error) {
+    console.error('[sitemap] theme score dates load failed:', error instanceof Error ? error.message : String(error));
+    return new Map();
+  }
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = siteConfig.domain;
 
-  const [blogPosts, topTags, themeIds] = await Promise.all([
+  const [blogPosts, topTags, themeIds, themeScoreDates] = await Promise.all([
     getPublishedBlogSlugs(),
     getTopBlogTags(),
     getActiveThemeIds(),
+    getLatestThemeScoreDates(),
   ]);
 
   // 동적 허브(홈·블로그·아카이브·테마 목록)의 lastmod = 발행 블로그의 실제 최신 갱신일.
@@ -158,9 +188,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // 비활성 테마는 getActiveThemeIds가 제외하고, 그 페이지는 404를 낸다(page.tsx notFound).
   const themePages: MetadataRoute.Sitemap = themeIds.map((theme) => {
     const url = `${baseUrl}/themes/${theme.id}`;
+    const contentDate = themeScoreDates.get(theme.id) ?? theme.updated_at;
     return {
       url,
-      lastModified: theme.updated_at ? new Date(theme.updated_at) : latestContentDate,
+      lastModified: contentDate ? new Date(contentDate) : latestContentDate,
       changeFrequency: 'daily',
       priority: 0.7,
       alternates: withAlternates(url),

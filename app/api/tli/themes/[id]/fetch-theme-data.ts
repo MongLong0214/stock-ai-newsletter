@@ -2,6 +2,7 @@
  * 테마 상세 데이터 병렬 배치 쿼리 — Supabase 8개 쿼리 동시 실행
  */
 
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import { isTableNotFound } from '@/lib/tli/api-utils'
 import { fetchPublishedComparisonRowsV4 } from './comparison-v4-reader'
@@ -9,6 +10,8 @@ import { fetchPublishedComparisonRowsV4 } from './comparison-v4-reader'
 interface FetchThemeDataParams {
   id: string
   thirtyDaysAgo: string
+  /** SSR은 service-role을 넘긴다. 기본값은 API 라우트가 쓰던 anon 클라이언트. */
+  client?: SupabaseClient
 }
 
 export const COMPARISON_FETCH_LIMIT = 12
@@ -112,28 +115,28 @@ export function findCriticalThemeDetailError(input: ThemeDetailCriticalFetchInpu
 export async function fetchThemeData(
   params: FetchThemeDataParams,
 ): Promise<FetchThemeDataResult> {
-  const { id, thirtyDaysAgo } = params
+  const { id, thirtyDaysAgo, client = supabase } = params
 
   const comparisonsPromise = fetchPublishedComparisonRowsV4(id)
 
   const [latestScoreRes, scoresRes, stocksRes, comparisonsRes, newsRes, interestRes, newsArticlesRes, keywordsRes, stockCountRes, newsArticleCountRes] =
     await Promise.all([
       // 최신 점수 1건 (날짜 제한 없음 - 배치 지연 시에도 유실 방지)
-      supabase
+      client
         .from('lifecycle_scores')
         .select('score, stage, is_reigniting, calculated_at, components')
         .eq('theme_id', id)
         .order('calculated_at', { ascending: false })
         .limit(1),
       // 30일 lifecycle_scores (곡선 + change 계산용)
-      supabase
+      client
         .from('lifecycle_scores')
         .select('score, stage, is_reigniting, calculated_at, components')
         .eq('theme_id', id)
         .gte('calculated_at', thirtyDaysAgo)
         .order('calculated_at', { ascending: true }),
       // 관련 종목 (가격/거래량 포함 — 컬럼 미존재 시 fallback)
-      supabase
+      client
         .from('theme_stocks')
         .select('symbol, name, market, current_price, price_change_pct, volume')
         .eq('theme_id', id)
@@ -141,7 +144,7 @@ export async function fetchThemeData(
         .order('relevance', { ascending: false })
         .then(async (res) => {
           if (res.error && shouldFallbackThemeStocksMetricsQuery(res.error)) {
-            const fallback = await supabase
+            const fallback = await client
               .from('theme_stocks')
               .select('symbol, name, market')
               .eq('theme_id', id)
@@ -162,40 +165,40 @@ export async function fetchThemeData(
       // 유사 테마 비교 (v4 reader)
       comparisonsPromise,
       // 뉴스 시계열 (30일)
-      supabase
+      client
         .from('news_metrics')
         .select('time, article_count')
         .eq('theme_id', id)
         .gte('time', thirtyDaysAgo)
         .order('time', { ascending: true }),
       // 관심도 시계열 (30일)
-      supabase
+      client
         .from('interest_metrics')
         .select('time, normalized')
         .eq('theme_id', id)
         .gte('time', thirtyDaysAgo)
         .order('time', { ascending: true }),
       // 최근 뉴스 기사 (최신 50건) — 테이블 미존재 시 graceful fallback
-      supabase
+      client
         .from('theme_news_articles')
         .select('title, link, source, pub_date')
         .eq('theme_id', id)
         .order('pub_date', { ascending: false })
         .limit(50),
       // 키워드 목록
-      supabase
+      client
         .from('theme_keywords')
         .select('keyword')
         .eq('theme_id', id)
         .order('keyword', { ascending: true }),
       // 종목 총 수 (head: true로 카운트만 가져옴)
-      supabase
+      client
         .from('theme_stocks')
         .select('*', { count: 'exact', head: true })
         .eq('theme_id', id)
         .eq('is_active', true),
       // 뉴스 기사 총 수
-      supabase
+      client
         .from('theme_news_articles')
         .select('*', { count: 'exact', head: true })
         .eq('theme_id', id),

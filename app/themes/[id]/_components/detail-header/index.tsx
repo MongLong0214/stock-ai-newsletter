@@ -1,7 +1,7 @@
 /** 테마 상세 헤더 — 타이틀, 뱃지, 키워드, 메트릭, 점수 구성, 주요 종목 */
 'use client'
 
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useReducedMotion, motion } from 'framer-motion'
 import { Zap, Hash } from 'lucide-react'
 import StageBadge from '@/components/tli/stage-badge'
@@ -23,10 +23,16 @@ interface DetailHeaderProps {
 function DetailHeader({ theme, liveStatus }: DetailHeaderProps) {
   const shouldReduceMotion = useReducedMotion()
 
+  // 서버 렌더와 하이드레이션 결과가 같도록 첫 렌더는 점수 산출 시각 기준, 마운트 후 현재 시각 기준으로 센다
+  const [clientNow, setClientNow] = useState<string | null>(null)
+  useEffect(() => {
+    setClientNow(new Date().toISOString())
+  }, [])
+
   const themeAge = useMemo(() => {
     if (!theme.firstSpikeDate) return null
-    return daysBetween(theme.firstSpikeDate, new Date().toISOString())
-  }, [theme.firstSpikeDate])
+    return daysBetween(theme.firstSpikeDate, clientNow ?? theme.score.updatedAt)
+  }, [theme.firstSpikeDate, theme.score.updatedAt, clientNow])
 
   const visibleKeywords = useMemo(() => {
     const seen = new Set<string>()

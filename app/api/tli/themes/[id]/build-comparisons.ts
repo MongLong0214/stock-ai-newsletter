@@ -2,6 +2,7 @@
  * 유사 테마 비교 데이터 배치 조회 및 구축
  */
 
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import { formatDays } from '@/lib/tli/date-utils'
 import type { ComparisonResult, LifecycleCurvePoint } from '@/lib/tli/types/api'
@@ -142,13 +143,13 @@ export interface ComparisonRow {
 
 const CURVE_PAGE_SIZE = 1000
 
-async function loadPastThemeCurves(pastThemeIds: string[]) {
+async function loadPastThemeCurves(pastThemeIds: string[], client: SupabaseClient) {
   const pastThemeCurves: Record<string, Array<{ date: string; score: number }>> = {}
   if (pastThemeIds.length === 0) return pastThemeCurves
 
   let from = 0
   while (true) {
-    const { data, error } = await supabase
+    const { data, error } = await client
       .from('lifecycle_scores')
       .select('theme_id, calculated_at, score')
       .in('theme_id', pastThemeIds)
@@ -178,6 +179,7 @@ async function loadPastThemeCurves(pastThemeIds: string[]) {
  */
 export async function buildComparisonResults(
   comparisons: ComparisonRow[],
+  client: SupabaseClient = supabase,
 ): Promise<ComparisonResult[]> {
   const pastThemeIds = [...new Set(comparisons.map((c) => c.past_theme_id))]
   const pastThemeNames: Record<string, string> = {}
@@ -185,11 +187,11 @@ export async function buildComparisonResults(
 
   if (pastThemeIds.length > 0) {
     const [namesRes, curves] = await Promise.all([
-      supabase
+      client
         .from('themes')
         .select('id, name')
         .in('id', pastThemeIds),
-      loadPastThemeCurves(pastThemeIds),
+      loadPastThemeCurves(pastThemeIds, client),
     ])
 
     if (namesRes.error) {
