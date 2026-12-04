@@ -153,3 +153,50 @@ describe('buildSignalCards', () => {
     expect(signals.find((signal) => signal.key === 'emerging')?.themes.map((theme) => theme.id)).toEqual(['em-strong'])
   })
 })
+
+describe('buildSignalCards — 관심 하락 채움', () => {
+  const threeCardPools = {
+    growth: [
+      makeTheme({ id: 'up-1', name: 'Up 1', change7d: 4.1 }),
+      makeTheme({ id: 'down-1', name: 'Down 1', change7d: -8 }),
+      makeTheme({ id: 'down-2', name: 'Down 2', change7d: -13 }),
+      makeTheme({ id: 'down-3', name: 'Down 3', change7d: -2 }),
+      makeTheme({ id: 'down-4', name: 'Down 4', change7d: -1 }),
+      makeTheme({ id: 'flat', name: 'Flat', change7d: -0.05 }),
+    ],
+    peak: [makeTheme({ id: 'pk', stage: 'Peak', score: 80, change7d: 2 })],
+    emerging: [makeTheme({ id: 'em', stage: 'Emerging', score: 55, change7d: 1 })],
+  }
+
+  it('카드가 홀수(재점화 없음)면 7일 하락폭 상위 3개로 4번째 칸을 채운다', () => {
+    const signals = buildSignalCards(makeRanking(threeCardPools))
+
+    expect(signals.map((signal) => signal.key)).toEqual(['movers', 'peak', 'emerging', 'cooling'])
+    const cooling = signals.find((signal) => signal.key === 'cooling')
+    expect(cooling?.title).toBe('관심 하락')
+    expect(cooling?.themes.map((theme) => [theme.id, theme.detail])).toEqual([
+      ['down-2', '-13.0'],
+      ['down-1', '-8.0'],
+      ['down-3', '-2.0'],
+    ])
+  })
+
+  it('재점화까지 4장이면 관심 하락을 넣지 않는다', () => {
+    const signals = buildSignalCards(makeRanking({
+      ...threeCardPools,
+      reigniting: [makeTheme({ id: 'rg', stage: 'Growth', isReigniting: true, change7d: 3 })],
+    }))
+
+    expect(signals.map((signal) => signal.key)).toEqual(['movers', 'peak', 'emerging', 'reigniting'])
+  })
+
+  it('하락 테마가 없으면 홀수여도 그대로 둔다', () => {
+    const signals = buildSignalCards(makeRanking({
+      growth: [makeTheme({ id: 'up-1', change7d: 4.1 }), makeTheme({ id: 'flat', change7d: -0.05 })],
+      peak: [makeTheme({ id: 'pk', stage: 'Peak', score: 80, change7d: 2 })],
+      emerging: [makeTheme({ id: 'em', stage: 'Emerging', score: 55, change7d: 1 })],
+    }))
+
+    expect(signals.map((signal) => signal.key)).toEqual(['movers', 'peak', 'emerging'])
+  })
+})

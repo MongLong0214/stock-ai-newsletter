@@ -1,7 +1,7 @@
 'use client'
 
 import { motion } from 'framer-motion'
-import { Flame, Rocket, BarChart3, Layers } from 'lucide-react'
+import { Flame, Rocket, BarChart3, Layers, Activity } from 'lucide-react'
 import { STAGE_CONFIG } from '@/lib/tli/types'
 import type { ThemeRanking } from '@/lib/tli/types'
 import { cn } from '@/lib/utils'
@@ -9,12 +9,14 @@ import Link from 'next/link'
 
 interface StatsOverviewProps {
   summary: ThemeRanking['summary']
+  /** 노출 테마 관련주 평균 등락률(%) — 없으면 항목을 숨긴다 */
+  avgStockChange: number | null
 }
 
 const SEPARATOR_BEFORE_CLASSES = 'before:absolute before:top-1/2 before:h-10 before:w-px before:-translate-y-1/2 before:bg-white/10 before:hidden lg:before:block lg:before:-left-3'
 
 /** 테마 요약 통계 바 컴포넌트 */
-function StatsOverview({ summary }: StatsOverviewProps) {
+function StatsOverview({ summary, avgStockChange }: StatsOverviewProps) {
   const stageEntries = Object.entries(summary.byStage).filter(
     ([stage]) => stage !== 'Dormant'
   )
@@ -120,6 +122,43 @@ function StatsOverview({ summary }: StatsOverviewProps) {
               <p className="text-lg font-bold text-sky-400 font-mono">{summary.avgScore.toFixed(1)}</p>
             </div>
           </div>
+
+          {/* 테마주 등락 */}
+          {avgStockChange != null && (
+            <div className={cn('relative flex items-center gap-2', SEPARATOR_BEFORE_CLASSES)}>
+              <div
+                className={cn(
+                  'flex items-center justify-center w-8 h-8 rounded-lg border',
+                  avgStockChange > 0 && 'bg-emerald-500/15 border-emerald-500/20',
+                  avgStockChange < 0 && 'bg-red-500/15 border-red-500/20',
+                  avgStockChange === 0 && 'bg-slate-500/15 border-slate-500/20'
+                )}
+              >
+                <Activity
+                  className={cn(
+                    'w-4 h-4',
+                    avgStockChange > 0 && 'text-emerald-400',
+                    avgStockChange < 0 && 'text-red-400',
+                    avgStockChange === 0 && 'text-slate-400'
+                  )}
+                />
+              </div>
+              <div>
+                <p className="text-xs text-slate-500 font-mono uppercase tracking-wider">테마주 등락</p>
+                <p
+                  className={cn(
+                    'text-lg font-bold font-mono',
+                    avgStockChange > 0 && 'text-emerald-400',
+                    avgStockChange < 0 && 'text-red-400',
+                    avgStockChange === 0 && 'text-slate-300'
+                  )}
+                >
+                  {avgStockChange > 0 ? '+' : ''}{avgStockChange.toFixed(2)}%
+                </p>
+                <p className="text-[10px] text-slate-500 font-mono">관련주 평균</p>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </motion.div>
