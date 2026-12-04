@@ -2,13 +2,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /** 테이블별 응답. 쿼리 빌더는 체이닝만 하고 maybeSingle/returns에서 끝난다. */
 const responses: Record<string, { data: unknown; error: { message: string } | null }> = {}
+/** 테이블별 select 컬럼 — 없는 컬럼을 조회하던 버그의 회귀를 잡는다. */
+const selects: Record<string, string> = {}
 
 vi.mock('@/lib/supabase/server-client', () => ({
   getServerSupabaseClient: () => ({
     from: (table: string) => {
       const builder: Record<string, unknown> = {}
-      for (const method of ['select', 'eq', 'order', 'limit']) {
+      for (const method of ['eq', 'order', 'limit']) {
         builder[method] = () => builder
+      }
+      builder.select = (columns: string) => {
+        selects[table] = columns
+        return builder
       }
       builder.maybeSingle = async () => responses[table] ?? { data: null, error: null }
       builder.returns = async () => responses[table] ?? { data: [], error: null }
@@ -29,6 +35,7 @@ describe('getThemeSeoData', () => {
   beforeEach(() => {
     vi.resetModules()
     for (const key of Object.keys(responses)) delete responses[key]
+    for (const key of Object.keys(selects)) delete selects[key]
   })
 
   it('테마가 있으면 데이터를 돌려준다', async () => {
@@ -64,5 +71,26 @@ describe('getThemeSeoData', () => {
     const getThemeSeoData = await loadModule()
 
     await expect(getThemeSeoData('t1')).rejects.toThrow(/statement timeout/)
+  })
+
+  /**
+   * theme_stocks에는 stock_name·market_cap 컬럼이 없다. 그 컬럼으로 조회하던 시절 에러를 무시해
+   * 240개 테마 전부 메타 설명·구조화 데이터의 관련주가 조용히 비어 있었다.
+   */
+  it('관련주는 theme_stocks.name으로 조회해 topStocks에 싣는다', async () => {
+    responses.themes = { data: { name: '자전거', name_en: null, description: null }, error: null }
+    responses.theme_stocks = { data: [{ name: '알톤' }, { name: '삼천리자전거' }], error: null }
+    const getThemeSeoData = await loadModule()
+
+    await expect(getThemeSeoData('t1')).resolves.toMatchObject({ topStocks: ['알톤', '삼천리자전거'] })
+    expect(selects.theme_stocks).toBe('name')
+  })
+
+  it('관련주 조회 실패도 삼키지 않고 throw', async () => {
+    responses.themes = { data: { name: '자전거', name_en: null, description: null }, error: null }
+    responses.theme_stocks = { data: null, error: { message: 'column theme_stocks.stock_name does not exist' } }
+    const getThemeSeoData = await loadModule()
+
+    await expect(getThemeSeoData('t1')).rejects.toThrow(/부가 조회 실패/)
   })
 })

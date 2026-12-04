@@ -14,7 +14,7 @@ interface ThemeScoreRow {
 }
 
 interface ThemeStockRow {
-  stock_name: string
+  name: string
 }
 
 interface ThemeKeywordRow {
@@ -62,9 +62,10 @@ export const getThemeSeoData = cache(async (id: string): Promise<ThemeSeoData | 
       .maybeSingle<ThemeScoreRow>(),
     supabase
       .from('theme_stocks')
-      .select('stock_name')
+      .select('name')
       .eq('theme_id', id)
-      .order('market_cap', { ascending: false })
+      .eq('is_active', true)
+      .order('relevance', { ascending: false })
       .limit(5)
       .returns<ThemeStockRow[]>(),
     supabase
@@ -79,6 +80,11 @@ export const getThemeSeoData = cache(async (id: string): Promise<ThemeSeoData | 
   if (themeRes.error) {
     throw new Error(`테마 조회 실패 (${id}): ${themeRes.error.message}`)
   }
+  // 부가 조회 실패도 삼키지 않는다 — 없는 컬럼 조회가 조용히 빈 관련주로 나간 전례가 있다.
+  const secondaryError = scoreRes.error ?? stocksRes.error ?? keywordsRes.error
+  if (secondaryError) {
+    throw new Error(`테마 SEO 부가 조회 실패 (${id}): ${secondaryError.message}`)
+  }
   // 여기까지 왔는데 row가 없으면 진짜 없는 것이다 — 호출부가 404를 내도 된다.
   if (!themeRes.data) return null
 
@@ -88,6 +94,6 @@ export const getThemeSeoData = cache(async (id: string): Promise<ThemeSeoData | 
     score: scoreRes.data?.score ?? null,
     stage: scoreRes.data?.stage ?? null,
     updatedAt: scoreRes.data?.calculated_at ?? null,
-    topStocks: (stocksRes.data || []).map((stock) => stock.stock_name),
+    topStocks: (stocksRes.data || []).map((stock) => stock.name),
   }
 })

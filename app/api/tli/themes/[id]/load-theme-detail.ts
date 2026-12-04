@@ -1,0 +1,120 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { supabase } from '@/lib/supabase'
+import { isTableNotFound } from '@/lib/tli/api-utils'
+import { getKSTDateString } from '@/lib/tli/date-utils'
+import type { ThemeDetail } from '@/lib/tli/types'
+import { fetchThemeData, findCriticalThemeDetailError } from './fetch-theme-data'
+import { buildComparisonResults } from './build-comparisons'
+import { buildThemeDetailResponse } from './build-response'
+
+/**
+ * 테마 상세 응답 조립. API 라우트와 테마 상세 SSR이 같은 데이터를 내도록 한 곳에 둔다.
+ * 테마가 없으면 null, 조회 실패는 throw.
+ */
+export async function loadThemeDetail(
+  id: string,
+  client: SupabaseClient = supabase,
+): Promise<ThemeDetail | null> {
+  // 1) 테마 기본 정보 (first_spike_date 포함)
+  const { data: theme, error: themeError } = await client
+    .from('themes')
+    .select('id, name, name_en, description, first_spike_date')
+    .eq('id', id)
+    .eq('is_active', true)
+    .maybeSingle()
+
+  if (themeError) {
+    if (isTableNotFound(themeError)) {
+      console.warn('[TLI API] TLI tables not found')
+      return null
+    }
+    throw themeError
+  }
+
+  if (!theme) return null
+
+  const oneDayAgo = getKSTDateString(-1)
+  const sevenDaysAgo = getKSTDateString(-7)
+  const thirtyDaysAgo = getKSTDateString(-30)
+
+  // 2) 병렬 배치 쿼리 (keywords 포함)
+  const {
+    latestScoreRes,
+    scoresRes,
+    stocksRes,
+    comparisonsRes,
+    newsRes,
+    interestRes,
+    newsArticlesRes,
+    keywordsRes,
+    stockCount,
+    newsArticleCount,
+  } = await fetchThemeData({
+    id,
+    thirtyDaysAgo,
+    client,
+  })
+
+  const criticalError = findCriticalThemeDetailError({
+    latestScoreRes,
+    scoresRes,
+    stocksRes,
+    comparisonsRes,
+    newsRes,
+    interestRes,
+    newsArticlesRes,
+    keywordsRes,
+  })
+  if (criticalError) {
+    throw new Error(criticalError.message || 'theme detail fetch failed')
+  }
+
+  const allScores = scoresRes.data || []
+  const stocks = stocksRes.data || []
+  const comparisons = comparisonsRes.data || []
+  const newsList = newsRes.data || []
+  const interestList = interestRes.data || []
+  // theme_news_articles 테이블 미존재 시 빈 배열 (42P01 graceful fallback)
+  const newsArticles = (newsArticlesRes.error && isTableNotFound(newsArticlesRes.error))
+    ? []
+    : (newsArticlesRes.data || [])
+  const keywords = (keywordsRes.data || []).map(k => k.keyword)
+
+  // --- 점수 파싱 ---
+
+  // 최신 점수: 날짜 제한 없는 별도 쿼리 결과 사용 (30일 윈도우 밖이어도 유실 방지)
+  const latestScoreData = latestScoreRes.data || []
+  const latestScore = latestScoreData.length > 0 ? latestScoreData[0] : null
+
+  // 24시간 전 + 7일 전 점수: O(n) 단일 역순 패스 (배열 복사 제거)
+  let dayAgoScore: typeof latestScore = null
+  let weekAgoScore: typeof latestScore = null
+  for (let i = allScores.length - 1; i >= 0; i--) {
+    const dateStr = allScores[i].calculated_at.split('T')[0]
+    if (!dayAgoScore && dateStr <= oneDayAgo) dayAgoScore = allScores[i]
+    if (!weekAgoScore && dateStr <= sevenDaysAgo) weekAgoScore = allScores[i]
+    if (dayAgoScore && weekAgoScore) break
+  }
+
+  // --- 유사 테마: 이름 + lifecycleCurve 배치 조회 ---
+
+  const comparisonResults = await buildComparisonResults(comparisons, client)
+
+  // --- 최종 응답 조합 ---
+
+  return buildThemeDetailResponse({
+    theme,
+    latestScore,
+    dayAgoScore,
+    weekAgoScore,
+    stockCount,
+    stocks,
+    newsCount: newsArticleCount,
+    newsArticles,
+    keywords,
+    comparisonResults,
+    allScores,
+    newsList,
+    interestList,
+  })
+}

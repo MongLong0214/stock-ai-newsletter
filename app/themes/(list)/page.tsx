@@ -143,7 +143,7 @@ export default async function ThemesPage() {
     citation: `${siteConfig.domain}/themes/methodology`,
     variableMeasured: [
       { '@type': 'PropertyValue', name: '생명주기 점수', description: `0~100 점수 (${weightSummary})`, maxValue: 100, minValue: 0 },
-      { '@type': 'PropertyValue', name: '생명주기 단계', description: '초기(Early), 성장(Growth), 정점(Peak), 쇠퇴(Decay), 휴면(Dormant)' },
+      { '@type': 'PropertyValue', name: '생명주기 단계', description: '초기(Emerging), 성장(Growth), 정점(Peak), 하락(Decline), 휴면(Dormant), 재점화(Reigniting)' },
       { '@type': 'PropertyValue', name: '관련주 수', description: '테마에 속한 KOSPI·KOSDAQ 종목 수' },
     ],
     distribution: [

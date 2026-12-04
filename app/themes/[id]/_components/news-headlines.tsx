@@ -61,7 +61,7 @@ function formatRelativeDate(dateStr: string, now: number): string {
 /** 날짜 폴백: 서버에서는 절대 날짜, 클라이언트에서는 상대 시간 */
 function formatDateFallback(dateStr: string): string {
   try {
-    return new Date(dateStr).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' })
+    return new Date(dateStr).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric', timeZone: 'Asia/Seoul' })
   } catch {
     return ''
   }
