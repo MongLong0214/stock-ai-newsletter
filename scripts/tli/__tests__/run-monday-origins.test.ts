@@ -51,6 +51,7 @@ const bablCandidate = (): StudyBablCandidate => ({
   sourceRunComplete: true,
   withinCutoff: true,
   poolMatchesSource: true,
+  comparisonRunUsable: true,
 })
 
 const existingForecast = (

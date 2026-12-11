@@ -29,12 +29,16 @@ describe('study B-Abl source pagination', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     db.errorFrom = -1
+    const versions = { algorithm_version: 'algorithm', comparison_spec_version: 'spec', evaluation_horizon_days: 14 }
     db.rows = Array.from({ length: 1003 }, (_, i) => ({
-      id: `10000000-0000-4000-8000-${String(i).padStart(12, '0')}`, theme_id: themeId,
+      id: `10000000-0000-4000-8000-${String(i).padStart(12, '0')}`, theme_id: themeId, phase: 'growth',
       payload_hash: `hash-${i}`, candidate_pool: 'archetype', computed_at: '2026-10-12T00:00:00Z',
-      run: { status: 'complete', collected_at: '2026-10-12T00:00:00Z', completed_at: '2026-10-12T00:00:00Z' },
-      snapshot: { candidate_pool: 'archetype', created_at: '2026-10-12T00:00:00Z', run_type: 'prod',
-        comparison_run: { status: 'published', candidate_pool: 'archetype' } },
+      snapshot_date: input.originDate, ...versions,
+      run: { source: 'babl_phase', status: 'complete', collected_at: '2026-10-12T00:00:00Z', completed_at: '2026-10-12T00:00:00Z' },
+      snapshot: { theme_id: themeId, snapshot_date: input.originDate, phase: 'growth', ...versions,
+        candidate_pool: 'archetype', created_at: '2026-10-12T00:00:00Z', run_type: 'prod',
+        comparison_run: { current_theme_id: themeId, run_date: input.originDate, ...versions, run_type: 'prod',
+          status: 'published', candidate_pool: 'archetype' } },
     }))
   })
 

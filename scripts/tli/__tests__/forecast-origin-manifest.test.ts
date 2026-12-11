@@ -35,6 +35,7 @@ const bablCandidate = (overrides: Partial<StudyBablCandidate> = {}): StudyBablCa
   sourceRunComplete: true,
   withinCutoff: true,
   poolMatchesSource: true,
+  comparisonRunUsable: true,
   ...overrides,
 })
 
@@ -167,6 +168,10 @@ describe('study-origin B-Abl 판정 (046 bind_tli_study_origin 순서 재현)', 
     )
     expect(resolveStudyThemeInput(themeId(1), [bablCandidate({ poolMatchesSource: false })]).babl_missing_reason).toBe(
       'source_pool_mismatch',
+    )
+    // 046은 comparison run status를 별도 missing reason으로 두지 않는다.
+    expect(resolveStudyThemeInput(themeId(1), [bablCandidate({ comparisonRunUsable: false })]).babl_missing_reason).toBe(
+      'no_matching_observation',
     )
     // 두 결함이 동시에 있으면 046과 같이 미완료가 우선한다.
     expect(

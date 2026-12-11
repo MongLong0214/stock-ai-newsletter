@@ -72,7 +72,20 @@ jobs:
 
           📅 Updated at: $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M:%S %Z')
           🤖 Automated update by GitHub Actions"
-          git push
+          # WHY: 2026-12-11 GitHub 측 일시 오류(`fatal error in commit_refs_rules`)로 push가 거부돼
+          # 그날 아카이브가 누락됐다. 일시 오류·main 선행 커밋 모두 rebase 후 재시도로 흡수한다.
+          for attempt in 1 2 3 4 5; do
+            if git push; then
+              exit 0
+            fi
+            echo "⚠️ push 실패 (${attempt}/5) — origin에 rebase 후 재시도"
+            sleep $((attempt * 15))
+            if ! git pull --rebase; then
+              git rebase --abort || true
+            fi
+          done
+          echo "❌ push 5회 실패"
+          exit 1
 
       - name: Notify on success
         if: success()
