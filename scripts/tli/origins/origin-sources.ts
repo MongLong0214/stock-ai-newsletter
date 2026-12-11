@@ -114,32 +114,90 @@ export const newsExpectedDates = (originDate: string): string[] =>
   tradingDatesEndingAt(originDate, NEWS_INPUT_SLOTS)
 
 const bablObservationRowSchema = z.object({
-  id: z.string().uuid(), theme_id: z.string().uuid(), payload_hash: z.string(),
-  candidate_pool: z.string(), computed_at: z.string(),
-  run: z.object({ status: z.string(), collected_at: z.string(), completed_at: z.string() }).nullable(),
+  id: z.string().uuid(), theme_id: z.string().uuid(), phase: z.string(), payload_hash: z.string(),
+  candidate_pool: z.string(), computed_at: z.string(), snapshot_date: z.string(),
+  algorithm_version: z.string(), comparison_spec_version: z.string(), evaluation_horizon_days: z.number().int(),
+  run: z.object({ source: z.string(), status: z.string(), collected_at: z.string(), completed_at: z.string() }).nullable(),
   snapshot: z.object({
-    candidate_pool: z.string(), created_at: z.string(),
-    comparison_run: z.object({ status: z.string(), candidate_pool: z.string() }).nullable(),
+    theme_id: z.string().uuid(), snapshot_date: z.string(), phase: z.string(),
+    algorithm_version: z.string(), comparison_spec_version: z.string(), evaluation_horizon_days: z.number().int(),
+    candidate_pool: z.string(), created_at: z.string().nullable(), run_type: z.string(),
+    comparison_run: z.object({
+      current_theme_id: z.string().uuid(), run_date: z.string(),
+      algorithm_version: z.string(), comparison_spec_version: z.string(), run_type: z.string(),
+      status: z.string(), candidate_pool: z.string(),
+    }).nullable(),
   }).nullable(),
 })
 type BablObservationRow = z.infer<typeof bablObservationRowSchema>
+type BablSnapshotRow = NonNullable<BablObservationRow['snapshot']>
+type JoinedBablObservationRow = BablObservationRow & {
+  readonly run: NonNullable<BablObservationRow['run']>
+  readonly snapshot: BablSnapshotRow & {
+    readonly created_at: string
+    readonly comparison_run: NonNullable<BablSnapshotRow['comparison_run']>
+  }
+}
 
-// 046 `bind_tli_study_origin`이 적격성을 판정하는 세 조건을 그대로 계산한다.
-const toStudyBablCandidate = (row: BablObservationRow, cutoffIso: string): StudyBablCandidate => ({
-  observationId: row.id,
-  payloadHash: row.payload_hash,
-  candidatePool: row.candidate_pool,
-  sourceRunComplete: row.run?.status === 'complete',
-  withinCutoff: row.computed_at <= cutoffIso
-    && (row.run?.collected_at ?? '') <= cutoffIso
-    && (row.run?.completed_at ?? '') <= cutoffIso
-    && (row.snapshot?.created_at ?? '') <= cutoffIso,
-  poolMatchesSource: row.snapshot !== null
-    && row.candidate_pool === row.snapshot.candidate_pool
-    && row.snapshot.comparison_run !== null
-    && row.snapshot.candidate_pool === row.snapshot.comparison_run.candidate_pool
-    && ['complete', 'published'].includes(row.snapshot.comparison_run.status),
-})
+const TIMESTAMPTZ_PATTERN = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(Z|[+-]\d{2}(?::\d{2})?)$/
+
+// WHY: PostgREST timestamptz는 마이크로초와 임의 offset을 가진다. 문자열·ms(Date) 비교는
+// 046의 timestamptz 비교와 경계에서 어긋나 caller payload가 거부된다.
+const timestamptzParts = (value: string): readonly [number, number] => {
+  const match = TIMESTAMPTZ_PATTERN.exec(value)
+  if (!match) throw new Error(`timestamptz 형식 오류: ${value}`)
+  const [, date, time, fraction = '', zone] = match
+  const offset = zone === 'Z' || zone.includes(':') ? zone : `${zone}:00`
+  return [Date.parse(`${date}T${time}${offset}`) / 1000, Number(fraction.padEnd(6, '0'))]
+}
+
+const compareTimestamptz = (left: string, right: string): number => {
+  const [leftSeconds, leftMicros] = timestamptzParts(left)
+  const [rightSeconds, rightMicros] = timestamptzParts(right)
+  return leftSeconds - rightSeconds || leftMicros - rightMicros
+}
+
+// 046 `bind_tli_study_origin`의 후보 JOIN 조건. 어긋난 행은 DB가 후보로 세지 않으므로 여기서도 버린다.
+const joinsBindSource = (row: BablObservationRow): row is JoinedBablObservationRow => {
+  const { run, snapshot } = row
+  const comparisonRun = snapshot?.comparison_run ?? null
+  return run !== null
+    && run.source === 'babl_phase'
+    && snapshot !== null
+    && snapshot.theme_id === row.theme_id
+    && snapshot.snapshot_date === row.snapshot_date
+    && snapshot.phase === row.phase
+    && snapshot.algorithm_version === row.algorithm_version
+    && snapshot.comparison_spec_version === row.comparison_spec_version
+    && snapshot.evaluation_horizon_days === row.evaluation_horizon_days
+    && snapshot.created_at !== null
+    && compareTimestamptz(snapshot.created_at, row.computed_at) === 0
+    && snapshot.run_type === 'prod'
+    && comparisonRun !== null
+    && comparisonRun.current_theme_id === row.theme_id
+    && comparisonRun.run_date === row.snapshot_date
+    && comparisonRun.algorithm_version === row.algorithm_version
+    && comparisonRun.comparison_spec_version === row.comparison_spec_version
+    && comparisonRun.run_type === 'prod'
+}
+
+// 046 `bind_tli_study_origin`의 적격성·missing reason 판정 입력을 그대로 계산한다.
+const toStudyBablCandidate = (row: JoinedBablObservationRow, cutoffIso: string): StudyBablCandidate => {
+  const notAfterCutoff = (value: string): boolean => compareTimestamptz(value, cutoffIso) <= 0
+  return {
+    observationId: row.id,
+    payloadHash: row.payload_hash,
+    candidatePool: row.candidate_pool,
+    sourceRunComplete: row.run.status === 'complete',
+    withinCutoff: notAfterCutoff(row.computed_at)
+      && notAfterCutoff(row.run.collected_at)
+      && notAfterCutoff(row.run.completed_at)
+      && notAfterCutoff(row.snapshot.created_at),
+    poolMatchesSource: row.candidate_pool === row.snapshot.candidate_pool
+      && row.snapshot.candidate_pool === row.snapshot.comparison_run.candidate_pool,
+    comparisonRunUsable: ['complete', 'published'].includes(row.snapshot.comparison_run.status),
+  }
+}
 
 // ── Supabase IO ──
 
@@ -292,11 +350,15 @@ export const loadStudyBablCandidates = async (input: {
     const { data, error } = await supabaseAdmin
       .from('tli_babl_phase_observations')
       .select(`
-        id, theme_id, payload_hash, candidate_pool, computed_at,
-        run:tli_collection_runs!inner(status, collected_at, completed_at),
+        id, theme_id, phase, payload_hash, candidate_pool, computed_at, snapshot_date,
+        algorithm_version, comparison_spec_version, evaluation_horizon_days,
+        run:tli_collection_runs!inner(source, status, collected_at, completed_at),
         snapshot:prediction_snapshots_v2!inner(
+          theme_id, snapshot_date, phase, algorithm_version, comparison_spec_version, evaluation_horizon_days,
           candidate_pool, created_at, run_type,
-          comparison_run:theme_comparison_runs_v2!inner(status, candidate_pool)
+          comparison_run:theme_comparison_runs_v2!inner(
+            current_theme_id, run_date, algorithm_version, comparison_spec_version, run_type, status, candidate_pool
+          )
         )
       `)
       .eq('snapshot_date', input.originDate)
@@ -314,6 +376,7 @@ export const loadStudyBablCandidates = async (input: {
 
   const byTheme = new Map<string, StudyBablCandidate[]>()
   for (const row of bablObservationRowSchema.array().parse(data ?? [])) {
+    if (!joinsBindSource(row)) continue
     const candidates = byTheme.get(row.theme_id) ?? []
     candidates.push(toStudyBablCandidate(row, cutoffIso))
     byTheme.set(row.theme_id, candidates)

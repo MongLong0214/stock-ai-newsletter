@@ -51,6 +51,7 @@ const bablCandidates = (originDate: string): Map<string, StudyBablCandidate[]> =
     sourceRunComplete: true,
     withinCutoff: true,
     poolMatchesSource: true,
+    comparisonRunUsable: true,
   }]]),
 )
 

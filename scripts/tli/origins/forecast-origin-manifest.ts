@@ -135,7 +135,10 @@ export interface StudyBablCandidate {
   readonly candidatePool: string
   readonly sourceRunComplete: boolean
   readonly withinCutoff: boolean
+  /** observation·snapshot·comparison run의 candidate_pool이 모두 같다. 046 `source_pool_mismatch`의 유일한 근거. */
   readonly poolMatchesSource: boolean
+  /** comparison run status가 complete/published. 046은 적격성에만 쓰고 별도 missing reason을 두지 않는다. */
+  readonly comparisonRunUsable: boolean
 }
 
 /** interface는 암묵적 index signature가 없어 JsonObject를 만족하지 못한다 — type이어야 한다. */
@@ -153,7 +156,10 @@ export const resolveStudyThemeInput = (
   candidates: readonly StudyBablCandidate[],
 ): StudyThemeInput => {
   const eligible = candidates.filter(
-    (candidate) => candidate.sourceRunComplete && candidate.withinCutoff && candidate.poolMatchesSource,
+    (candidate) => candidate.sourceRunComplete
+      && candidate.withinCutoff
+      && candidate.poolMatchesSource
+      && candidate.comparisonRunUsable,
   )
 
   const missing = (reason: BablMissingReason): StudyThemeInput => ({
