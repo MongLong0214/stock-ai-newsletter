@@ -1,6 +1,77 @@
 {
   "newsletters": [
     {
+      "type": "stock",
+      "date": "2026-12-14",
+      "stocks": [
+        {
+          "ticker": "KOSDAQ:087010",
+          "name": "펩트론",
+          "close_price": 68100,
+          "rationale": "2026-12-11 종가 68,100원|전일 대비 -0.3% 하락|시가 대비 +3.2% 양봉|20일선 85,695원·종가 20.5% 아래|60일선 103,095원·종가 33.9% 아래|최근 5거래일 종가 -24.6%|최근 20거래일 종가 -26.5%|20거래일 KOSPI 대비 -22.3%p|직전 20거래일 장중 고점 107,000원까지 +57.1%|직전 60거래일 최고 종가 161,400원까지 +137.0%|거래량 20일 평균의 0.99배|최근 60거래일 중 거래량 상위 22.5%|당일 범위 종가 48.5%·윗꼬리 51.5%|ATR14 평균 변동폭 12.8%·약 8,708원(갭 포함)|RSI14 29.9 약세|MACD 모멘텀 -2.81%(종가 대비)|20일 평균 거래대금 추정 196.4억원|52주(252거래일) 종가 범위 0.0% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 67,
+            "momentum_score": 58,
+            "volume_score": 51,
+            "volatility_score": 43,
+            "pattern_score": 56,
+            "sentiment_score": 51,
+            "overall_score": 73,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 1,
+            "objective": "compositeUtility"
+          }
+        },
+        {
+          "ticker": "KOSDAQ:025900",
+          "name": "동화기업",
+          "close_price": 4450,
+          "rationale": "2026-12-11 종가 4,450원|전일 대비 -4.8% 하락|시가 대비 -1.1% 음봉|20일선 4,955원·종가 10.2% 아래|60일선 5,899원·종가 24.6% 아래|최근 5거래일 종가 -8.2%|최근 20거래일 종가 -15.2%|20거래일 KOSPI 대비 -11.0%p|직전 20거래일 장중 고점 5,710원까지 +28.3%|직전 60거래일 최고 종가 7,600원까지 +70.8%|거래량 20일 평균의 0.85배|최근 60거래일 중 거래량 상위 5.8%|당일 범위 종가 50.0%·윗꼬리 22.2%|ATR14 평균 변동폭 8.6%·약 382원(갭 포함)|RSI14 37.3 약세|MACD 모멘텀 +0.01%(종가 대비)|20일 평균 거래대금 추정 7.4억원|52주(252거래일) 종가 범위 0.0% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 61,
+            "momentum_score": 52,
+            "volume_score": 52,
+            "volatility_score": 54,
+            "pattern_score": 48,
+            "sentiment_score": 58,
+            "overall_score": 73,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 2,
+            "objective": "compositeUtility"
+          }
+        },
+        {
+          "ticker": "KOSDAQ:225570",
+          "name": "넥슨게임즈",
+          "close_price": 7380,
+          "rationale": "2026-12-11 종가 7,380원|전일 대비 -2.0% 하락|시가 대비 +0.5% 양봉|20일선 7,237원·종가 2.0% 위|60일선 9,058원·종가 18.5% 아래|최근 5거래일 종가 +1.0%|최근 20거래일 종가 -4.3%|20거래일 KOSPI 대비 0.0%p|직전 20거래일 장중 고점 8,230원까지 +11.5%|직전 60거래일 최고 종가 11,640원까지 +57.7%|거래량 20일 평균의 0.67배|최근 60거래일 중 거래량 상위 64.2%|당일 범위 종가 14.3%·윗꼬리 85.7%|ATR14 평균 변동폭 5.6%·약 415원(갭 포함)|RSI14 42.7 중립|MACD 모멘텀 +1.71%(종가 대비)|20일 평균 거래대금 추정 13.1억원|52주(252거래일) 종가 범위 10.5% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 57,
+            "momentum_score": 51,
+            "volume_score": 49,
+            "volatility_score": 57,
+            "pattern_score": 50,
+            "sentiment_score": 60,
+            "overall_score": 71,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 3,
+            "objective": "compositeUtility"
+          }
+        }
+      ],
+      "sentAt": "2026-12-13T22:31:24.906+00:00",
+      "subscriberCount": 335
+    },
+    {
       "type": "crash_alert",
       "date": "2026-12-11",
       "crashAlert": {
@@ -15683,5 +15754,5 @@
       "subscriberCount": 21
     }
   ],
-  "lastUpdated": "2026-12-11T00:07:46.947Z"
+  "lastUpdated": "2026-12-13T22:32:43.923Z"
 }
