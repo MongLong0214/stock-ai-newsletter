@@ -2,6 +2,77 @@
   "newsletters": [
     {
       "type": "stock",
+      "date": "2026-12-16",
+      "stocks": [
+        {
+          "ticker": "KOSPI:008930",
+          "name": "한미사이언스",
+          "close_price": 57400,
+          "rationale": "2026-12-15 종가 57,400원|전일 대비 -0.2% 하락|시가 대비 -0.2% 음봉|20일선 56,090원·종가 2.3% 위|60일선 51,766원·종가 10.9% 위|최근 5거래일 종가 +8.3%|최근 20거래일 종가 +5.5%|20거래일 KOSPI 대비 +4.7%p|직전 20거래일 장중 고점 62,900원까지 +9.6%|직전 60거래일 최고 종가 61,300원까지 +6.8%|거래량 20일 평균의 0.54배|최근 60거래일 중 거래량 상위 90.8%|당일 범위 종가 73.9%·윗꼬리 21.7%|ATR14 평균 변동폭 6.3%·약 3,625원(갭 포함)|RSI14 54.7 중립|MACD 모멘텀 -0.42%(종가 대비)|20일 평균 거래대금 추정 97.7억원|52주(252거래일) 종가 범위 88.9% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 52,
+            "momentum_score": 50,
+            "volume_score": 55,
+            "volatility_score": 54,
+            "pattern_score": 57,
+            "sentiment_score": 57,
+            "overall_score": 70,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 1,
+            "objective": "compositeUtility"
+          }
+        },
+        {
+          "ticker": "KOSDAQ:115440",
+          "name": "우리넷",
+          "close_price": 11540,
+          "rationale": "2026-12-15 종가 11,540원|전일 대비 -3.2% 하락|시가 대비 -3.4% 음봉|20일선 9,188원·종가 25.6% 위|60일선 9,244원·종가 24.8% 위|최근 5거래일 종가 +7.4%|최근 20거래일 종가 +75.1%|20거래일 KOSPI 대비 +74.3%p|직전 20거래일 장중 고점 13,190원까지 +14.3%|직전 60거래일 최고 종가 12,370원까지 +7.2%|거래량 20일 평균의 0.72배|최근 60거래일 중 거래량 상위 30.8%|당일 범위 종가 38.6%·윗꼬리 32.9%|ATR14 평균 변동폭 9.0%·약 1,033원(갭 포함)|RSI14 63.5 강세|MACD 모멘텀 +2.92%(종가 대비)|20일 평균 거래대금 추정 101.6억원|52주(252거래일) 종가 범위 45.5% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 55,
+            "momentum_score": 55,
+            "volume_score": 52,
+            "volatility_score": 51,
+            "pattern_score": 55,
+            "sentiment_score": 55,
+            "overall_score": 68,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 2,
+            "objective": "compositeUtility"
+          }
+        },
+        {
+          "ticker": "KOSDAQ:277810",
+          "name": "레인보우로보틱스",
+          "close_price": 609000,
+          "rationale": "2026-12-15 종가 609,000원|전일 대비 +8.0% 상승|시가 대비 +7.0% 양봉|20일선 512,350원·종가 18.9% 위|60일선 425,717원·종가 43.1% 위|최근 5거래일 종가 +17.3%|최근 20거래일 종가 +79.6%|20거래일 KOSPI 대비 +78.8%p|직전 20거래일 장중 고점 600,000원·+1.5% 돌파|직전 60거래일 최고 종가 596,000원·+2.2% 돌파|거래량 20일 평균의 1.10배|최근 60거래일 중 거래량 상위 10.8%|당일 범위 종가 97.9%·윗꼬리 2.1%|ATR14 평균 변동폭 6.7%·약 41,090원(갭 포함)|RSI14 69.9 강세|MACD 모멘텀 +0.59%(종가 대비)|20일 평균 거래대금 추정 1359.4억원|52주(252거래일) 종가 범위 53.1% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 57,
+            "momentum_score": 49,
+            "volume_score": 56,
+            "volatility_score": 50,
+            "pattern_score": 59,
+            "sentiment_score": 51,
+            "overall_score": 68,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 3,
+            "objective": "compositeUtility"
+          }
+        }
+      ],
+      "sentAt": "2026-12-15T22:32:01.572+00:00",
+      "subscriberCount": 334
+    },
+    {
+      "type": "stock",
       "date": "2026-12-15",
       "stocks": [
         {
@@ -15825,5 +15896,5 @@
       "subscriberCount": 21
     }
   ],
-  "lastUpdated": "2026-12-14T22:33:02.194Z"
+  "lastUpdated": "2026-12-15T22:33:22.451Z"
 }
