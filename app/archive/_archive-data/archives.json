@@ -2,6 +2,77 @@
   "newsletters": [
     {
       "type": "stock",
+      "date": "2026-12-18",
+      "stocks": [
+        {
+          "ticker": "KOSPI:012450",
+          "name": "한화에어로스페이스",
+          "close_price": 634000,
+          "rationale": "2026-12-17 종가 634,000원|전일 대비 -3.2% 하락|시가 대비 -4.1% 음봉|20일선 674,550원·종가 6.0% 아래|60일선 769,500원·종가 17.6% 아래|최근 5거래일 종가 -12.2%|최근 20거래일 종가 +0.5%|20거래일 KOSPI 대비 +0.2%p|직전 20거래일 장중 고점 779,000원까지 +22.9%|직전 60거래일 최고 종가 1,078,000원까지 +70.0%|거래량 20일 평균의 1.20배|최근 60거래일 중 거래량 상위 39.2%|당일 범위 종가 14.7%·윗꼬리 5.9%|ATR14 평균 변동폭 6.1%·약 38,476원(갭 포함)|RSI14 37.6 약세|MACD 모멘텀 -0.03%(종가 대비)|20일 평균 거래대금 추정 910.3억원|52주(252거래일) 종가 범위 6.1% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 58,
+            "momentum_score": 54,
+            "volume_score": 51,
+            "volatility_score": 51,
+            "pattern_score": 48,
+            "sentiment_score": 57,
+            "overall_score": 67,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 1,
+            "objective": "compositeUtility"
+          }
+        },
+        {
+          "ticker": "KOSPI:006650",
+          "name": "대한유화",
+          "close_price": 89600,
+          "rationale": "2026-12-17 종가 89,600원|전일 대비 -2.2% 하락|시가 대비 -1.5% 음봉|20일선 84,075원·종가 6.6% 위|60일선 86,258원·종가 3.9% 위|최근 5거래일 종가 +2.1%|최근 20거래일 종가 +1.7%|20거래일 KOSPI 대비 +1.4%p|직전 20거래일 장중 고점 94,900원까지 +5.9%|직전 60거래일 최고 종가 98,700원까지 +10.2%|거래량 20일 평균의 0.54배|최근 60거래일 중 거래량 상위 85.8%|당일 범위 종가 42.3%·윗꼬리 3.8%|ATR14 평균 변동폭 5.5%·약 4,887원(갭 포함)|RSI14 55.0 중립|MACD 모멘텀 +1.04%(종가 대비)|20일 평균 거래대금 추정 28.1억원|52주(252거래일) 종가 범위 10.0% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 54,
+            "momentum_score": 52,
+            "volume_score": 48,
+            "volatility_score": 58,
+            "pattern_score": 49,
+            "sentiment_score": 58,
+            "overall_score": 66,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 2,
+            "objective": "compositeUtility"
+          }
+        },
+        {
+          "ticker": "KOSDAQ:018290",
+          "name": "브이티",
+          "close_price": 12190,
+          "rationale": "2026-12-17 종가 12,190원|전일 대비 -3.1% 하락|시가 대비 -1.9% 음봉|20일선 11,994원·종가 1.6% 위|60일선 11,518원·종가 5.8% 위|최근 5거래일 종가 +0.9%|최근 20거래일 종가 +8.2%|20거래일 KOSPI 대비 +7.9%p|직전 20거래일 장중 고점 12,990원까지 +6.6%|직전 60거래일 최고 종가 13,700원까지 +12.4%|거래량 20일 평균의 0.68배|최근 60거래일 중 거래량 상위 79.2%|당일 범위 종가 31.0%·윗꼬리 14.3%|ATR14 평균 변동폭 4.8%·약 589원(갭 포함)|RSI14 55.1 중립|MACD 모멘텀 +0.02%(종가 대비)|20일 평균 거래대금 추정 16.2억원|52주(252거래일) 종가 범위 22.1% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 51,
+            "momentum_score": 53,
+            "volume_score": 50,
+            "volatility_score": 53,
+            "pattern_score": 51,
+            "sentiment_score": 59,
+            "overall_score": 64,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 3,
+            "objective": "compositeUtility"
+          }
+        }
+      ],
+      "sentAt": "2026-12-17T22:32:12.028+00:00",
+      "subscriberCount": 336
+    },
+    {
+      "type": "stock",
       "date": "2026-12-17",
       "stocks": [
         {
@@ -15967,5 +16038,5 @@
       "subscriberCount": 21
     }
   ],
-  "lastUpdated": "2026-12-16T22:32:38.603Z"
+  "lastUpdated": "2026-12-17T22:33:09.757Z"
 }
