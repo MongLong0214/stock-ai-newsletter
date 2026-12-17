@@ -603,14 +603,20 @@ const loadThemeStateHistory = async (themeIds: string[]) =>
     { failOnError: true },
   )
 
+// WHY: 2026-12-16 lifecycle_scores(6만 행, components로 행이 넓음)를 270개 테마 한 번에 calculated_at
+// 정렬로 읽자 페이지마다 전체 seq scan + 디스크 정렬이 돌아 statement timeout(8s)이 났다.
+// (theme_id, 시각) 인덱스 순서로 테마 3개씩 읽으면 문장당 1페이지(~900행) 인덱스 스캔으로 끝난다.
+// 테마별 행 순서는 이전과 같이 시각 오름차순이다.
+const TIME_SERIES_THEME_CHUNK = 3
+
 const loadLifecycleScores = async (themeIds: string[]) =>
   batchQuery<ScoreRow>(
     'lifecycle_scores',
     'theme_id, calculated_at, score, stage',
     themeIds,
-    (query) => query.order('calculated_at', { ascending: true }),
+    (query) => query.order('theme_id', { ascending: true }).order('calculated_at', { ascending: true }),
     'theme_id',
-    { failOnError: true },
+    { failOnError: true, chunkSize: TIME_SERIES_THEME_CHUNK },
   )
 
 const loadInterestRows = async (themeIds: string[]) =>
@@ -618,9 +624,9 @@ const loadInterestRows = async (themeIds: string[]) =>
     'interest_metrics',
     'theme_id, time, normalized, raw_value',
     themeIds,
-    (query) => query.order('time', { ascending: true }),
+    (query) => query.order('theme_id', { ascending: true }).order('time', { ascending: true }),
     'theme_id',
-    { failOnError: true },
+    { failOnError: true, chunkSize: TIME_SERIES_THEME_CHUNK },
   )
 
 const loadNewsRows = async (themeIds: string[]) =>
@@ -628,9 +634,9 @@ const loadNewsRows = async (themeIds: string[]) =>
     'news_metrics',
     'theme_id, time, article_count',
     themeIds,
-    (query) => query.order('time', { ascending: true }),
+    (query) => query.order('theme_id', { ascending: true }).order('time', { ascending: true }),
     'theme_id',
-    { failOnError: true },
+    { failOnError: true, chunkSize: TIME_SERIES_THEME_CHUNK },
   )
 
 const loadKeywordRows = async (themeIds: string[]) =>

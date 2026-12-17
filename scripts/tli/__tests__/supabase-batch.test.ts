@@ -11,13 +11,17 @@ const supabaseBatchMocks = vi.hoisted(() => {
   const pages: unknown[] = []
   const rangeCalls: Array<{ readonly from: number; readonly to: number }> = []
   const orderCalls: Array<{ readonly column: string; readonly ascending?: boolean }> = []
-  return { upsertResults, pages, rangeCalls, orderCalls }
+  const inCalls: Array<{ readonly column: string; readonly values: readonly string[] }> = []
+  return { upsertResults, pages, rangeCalls, orderCalls, inCalls }
 })
 
 vi.mock('@/scripts/tli/shared/supabase-admin', () => {
   const builder = () => {
     const chain: Record<string, unknown> = {}
-    chain.in = vi.fn(() => chain)
+    chain.in = vi.fn((column: string, values: readonly string[]) => {
+      supabaseBatchMocks.inCalls.push({ column, values })
+      return chain
+    })
     chain.order = vi.fn((column: string, opts?: { ascending?: boolean }) => {
       supabaseBatchMocks.orderCalls.push({ column, ascending: opts?.ascending })
       return chain
@@ -56,6 +60,22 @@ beforeEach(() => {
   supabaseBatchMocks.pages.length = 0
   supabaseBatchMocks.rangeCalls.length = 0
   supabaseBatchMocks.orderCalls.length = 0
+  supabaseBatchMocks.inCalls.length = 0
+})
+
+describe('supabase batch query chunk size', () => {
+  it('splits the in() filter into caller-sized chunks so each statement stays small', async () => {
+    const { batchQuery } = await import('@/scripts/tli/shared/supabase-batch')
+    supabaseBatchMocks.pages.push(page(rows(2), 2), page(rows(2, 2), 2), page(rows(1, 4), 1))
+
+    const result = await batchQuery('lifecycle_scores', '*', ['a', 'b', 'c', 'd', 'e', 'f', 'g'], undefined, 'theme_id', {
+      failOnError: true,
+      chunkSize: 3,
+    })
+
+    expect(supabaseBatchMocks.inCalls.map((call) => call.values)).toEqual([['a', 'b', 'c'], ['d', 'e', 'f'], ['g']])
+    expect(result).toHaveLength(5)
+  })
 })
 
 describe('supabase batch query strict mode', () => {

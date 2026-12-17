@@ -100,6 +100,28 @@ describe('phase0 materialization partial upsert handling', () => {
     )
   })
 
+  it('time-series loaders read few themes per statement in index order (2026-12-16 statement timeout)', async () => {
+    const { materializePhase0Artifacts } = await import('@/scripts/tli/comparison/materialize-phase0-artifacts')
+    await materializePhase0Artifacts().catch(() => undefined)
+
+    const expected: Record<string, readonly string[]> = {
+      lifecycle_scores: ['theme_id', 'calculated_at'],
+      interest_metrics: ['theme_id', 'time'],
+      news_metrics: ['theme_id', 'time'],
+    }
+    for (const [table, orderColumns] of Object.entries(expected)) {
+      const call = materializeMocks.batchQuery.mock.calls.find((args: unknown[]) => args[0] === table)
+      expect(call, table).toBeDefined()
+      const [, , , filters, column, options] = call as [string, string, string[], (q: unknown) => unknown, string, { chunkSize?: number }]
+      const orders: string[] = []
+      const query = { order: (name: string) => { orders.push(name); return query } }
+      filters(query)
+      expect(column).toBe('theme_id')
+      expect(orders, table).toEqual(orderColumns)
+      expect(options.chunkSize, table).toBeLessThanOrEqual(3)
+    }
+  })
+
   it('throws instead of reporting success when phase0 episode upsert is partially persisted', async () => {
     // Given: phase0 materialization builds an episode row and storage reports an upsert failure.
     const { materializePhase0Artifacts } = await import('@/scripts/tli/comparison/materialize-phase0-artifacts')
