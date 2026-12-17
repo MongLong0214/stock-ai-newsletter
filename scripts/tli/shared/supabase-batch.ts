@@ -21,6 +21,11 @@ export interface BatchQueryOptions {
    * (PostgreSQL 문서의 명시적 경고). 정확한 스냅샷이 필요한 읽기는 고유 컬럼을 지정한다.
    */
   readonly orderBy?: { readonly column: string; readonly ascending?: boolean }
+  /**
+   * .in() 한 번에 넣을 id 수 (기본 300). 넓은 행을 offset으로 페이지네이션하는 조회는
+   * 문장마다 읽는 행이 많아 statement timeout(8s)에 걸리므로 호출자가 줄인다.
+   */
+  readonly chunkSize?: number
 }
 
 /**
@@ -43,9 +48,10 @@ export async function batchQuery<T>(
   options?: BatchQueryOptions,
 ): Promise<T[]> {
   const results: T[] = []
+  const chunkSize = options?.chunkSize ?? CHUNK_SIZE
 
-  for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
-    const chunk = ids.slice(i, i + CHUNK_SIZE)
+  for (let i = 0; i < ids.length; i += chunkSize) {
+    const chunk = ids.slice(i, i + chunkSize)
     let from = 0
     let total: number | null = null
     let fetched = 0

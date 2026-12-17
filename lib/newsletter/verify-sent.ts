@@ -47,8 +47,20 @@ export interface NewsletterWatchdogDependencies {
   readonly now?: () => number
 }
 
-function getTodayKst(): string {
-  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' })
+// 07:27 KST 발송 뒤 여유를 둔 판정 시작 시각. 이보다 이르면 그날 발송은 아직 판정 대상이 아니다.
+const SEND_VERIFY_FROM_KST_MINUTES = 8 * 60
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000
+
+/**
+ * 워치독이 검사할 KST 날짜.
+ * WHY: 2026-12-16 GitHub schedule이 17시간 지연돼 01:41 KST에 실행되자 실행 시각의 날짜(아직 발송 전)를
+ * 검사해 '발행 파이프라인 미실행' 오경보를 보냈다. 08:00 KST 이전 실행은 직전 날짜의 발송을 검사한다.
+ */
+export function getWatchdogTargetDateKst(nowMs: number): string {
+  const kst = new Date(nowMs + KST_OFFSET_MS)
+  const minutes = kst.getUTCHours() * 60 + kst.getUTCMinutes()
+  if (minutes < SEND_VERIFY_FROM_KST_MINUTES) kst.setUTCDate(kst.getUTCDate() - 1)
+  return kst.toISOString().slice(0, 10)
 }
 
 function getActionsUrl(env: WatchdogEnvironment): string {
@@ -119,7 +131,8 @@ export async function verifyNewsletterSent(
 ): Promise<0 | 1> {
   const env = dependencies.env ?? process.env
   const logger = dependencies.logger ?? console
-  const date = (dependencies.getTodayKst ?? getTodayKst)()
+  const now = dependencies.now ?? Date.now
+  const date = (dependencies.getTodayKst ?? (() => getWatchdogTargetDateKst(now())))()
   const tradingDay = (dependencies.isTradingDay ?? isKoreanTradingDate)(date)
 
   if (!tradingDay) {
@@ -164,7 +177,7 @@ export async function verifyNewsletterSent(
       ? Date.parse(newsletter.sending_lease_until)
       : Number.NaN
     const leaseIsFreeOrStale = newsletter.sending_lease_until === null
-      || (Number.isFinite(leaseUntil) && leaseUntil < (dependencies.now ?? Date.now)())
+      || (Number.isFinite(leaseUntil) && leaseUntil < now())
     const reason = ledgerRows > 0 && leaseIsFreeOrStale
       ? `발송 미완료 (재시도 대기: retryable=${deliveryCounts.failedRetryable}, pending=${deliveryCounts.pending})`
       : '준비됐으나 미발송'

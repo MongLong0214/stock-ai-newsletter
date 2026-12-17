@@ -26,7 +26,8 @@ vi.mock('@/lib/tli/trading-calendar', () => ({
   isKoreanTradingDate: mocks.isKoreanTradingDate,
 }))
 
-vi.mock('@/lib/newsletter/verify-sent', () => ({
+vi.mock('@/lib/newsletter/verify-sent', async (importOriginal) => ({
+  getWatchdogTargetDateKst: (await importOriginal<typeof import('@/lib/newsletter/verify-sent')>()).getWatchdogTargetDateKst,
   verifyNewsletterSent: mocks.verifyNewsletterSent,
 }))
 

@@ -198,3 +198,24 @@ describe('newsletter sent watchdog', () => {
     )
   })
 })
+
+describe('newsletter watchdog target date', () => {
+  it('지연된 schedule이 KST 자정을 넘겨도 아직 발송 전인 다음 날이 아니라 직전 발송일을 검사한다 (2026-12-16 01:41 오경보)', async () => {
+    const setup = makeDependencies({ newsletter: newsletterStatus({ is_sent: true, subscriber_count: 1 }), activeSubscriberCount: 1 })
+    const dependencies = { ...setup.dependencies, getTodayKst: undefined }
+
+    await expect(verifyNewsletterSent({
+      ...dependencies,
+      now: () => Date.parse('2026-12-15T16:41:56.000Z'),
+    })).resolves.toBe(0)
+    expect(setup.fetchNewsletter).toHaveBeenCalledWith('2026-12-15')
+  })
+
+  it('발송 확인 시각(08:00 KST) 이후에는 당일을 검사한다', async () => {
+    const setup = makeDependencies({ newsletter: newsletterStatus({ is_sent: true, subscriber_count: 1 }), activeSubscriberCount: 1 })
+    const dependencies = { ...setup.dependencies, getTodayKst: undefined }
+
+    await verifyNewsletterSent({ ...dependencies, now: () => Date.parse('2026-12-15T23:10:00.000Z') })
+    expect(setup.fetchNewsletter).toHaveBeenCalledWith('2026-12-16')
+  })
+})

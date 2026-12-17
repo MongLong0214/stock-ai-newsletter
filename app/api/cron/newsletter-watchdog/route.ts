@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import { verifyCronBearerToken } from '@/lib/cron-auth'
-import { verifyNewsletterSent } from '@/lib/newsletter/verify-sent'
+import { getWatchdogTargetDateKst, verifyNewsletterSent } from '@/lib/newsletter/verify-sent'
 import { isKoreanTradingDate } from '@/lib/tli/trading-calendar'
 
 export const dynamic = 'force-dynamic'
@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const date = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' })
+  const date = getWatchdogTargetDateKst(Date.now())
   if (!isKoreanTradingDate(date)) {
     return NextResponse.json({
       success: true,
