@@ -2,6 +2,77 @@
   "newsletters": [
     {
       "type": "stock",
+      "date": "2026-12-23",
+      "stocks": [
+        {
+          "ticker": "KOSDAQ:119610",
+          "name": "인터로조",
+          "close_price": 16070,
+          "rationale": "2026-12-22 종가 16,070원|전일 대비 +0.2% 상승|시가 대비 +0.4% 양봉|20일선 13,615원·종가 18.0% 위|60일선 14,255원·종가 12.7% 위|최근 5거래일 종가 +17.2%|최근 20거래일 종가 +21.2%|20거래일 KOSPI 대비 +17.8%p|직전 20거래일 장중 고점 16,210원까지 +0.9%|직전 60거래일 최고 종가 17,180원까지 +6.9%|거래량 20일 평균의 1.48배|최근 60거래일 중 거래량 상위 9.2%|당일 범위 종가 68.2%·윗꼬리 31.8%|ATR14 평균 변동폭 3.7%·약 591원(갭 포함)|RSI14 72.7 강세|MACD 모멘텀 +2.46%(종가 대비)|20일 평균 거래대금 추정 5.9억원|52주(252거래일) 종가 범위 37.4% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 45,
+            "momentum_score": 50,
+            "volume_score": 59,
+            "volatility_score": 59,
+            "pattern_score": 57,
+            "sentiment_score": 53,
+            "overall_score": 70,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 1,
+            "objective": "compositeUtility"
+          }
+        },
+        {
+          "ticker": "KOSPI:139130",
+          "name": "iM금융지주",
+          "close_price": 15500,
+          "rationale": "2026-12-22 종가 15,500원|전일 대비 +0.8% 상승|시가 대비 +1.0% 양봉|20일선 15,672원·종가 1.1% 아래|60일선 16,147원·종가 4.0% 아래|최근 5거래일 종가 +5.9%|최근 20거래일 종가 -0.5%|20거래일 KOSPI 대비 -3.9%p|직전 20거래일 장중 고점 16,850원까지 +8.7%|직전 60거래일 최고 종가 18,880원까지 +21.8%|거래량 20일 평균의 0.50배|최근 60거래일 중 거래량 상위 99.2%|당일 범위 종가 43.9%·윗꼬리 56.1%|ATR14 평균 변동폭 3.7%·약 577원(갭 포함)|RSI14 48.0 중립|MACD 모멘텀 -0.35%(종가 대비)|20일 평균 거래대금 추정 64.4억원|52주(252거래일) 종가 범위 21.5% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 53,
+            "momentum_score": 52,
+            "volume_score": 54,
+            "volatility_score": 54,
+            "pattern_score": 52,
+            "sentiment_score": 56,
+            "overall_score": 68,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 2,
+            "objective": "compositeUtility"
+          }
+        },
+        {
+          "ticker": "KOSPI:005830",
+          "name": "DB손해보험",
+          "close_price": 170200,
+          "rationale": "2026-12-22 종가 170,200원|전일 대비 +1.4% 상승|시가 대비 +1.7% 양봉|20일선 165,120원·종가 3.1% 위|60일선 174,207원·종가 2.3% 아래|최근 5거래일 종가 +12.2%|최근 20거래일 종가 +3.6%|20거래일 KOSPI 대비 +0.2%p|직전 20거래일 장중 고점 176,600원까지 +3.8%|직전 60거래일 최고 종가 195,000원까지 +14.6%|거래량 20일 평균의 0.57배|최근 60거래일 중 거래량 상위 72.5%|당일 범위 종가 78.0%·윗꼬리 22.0%|ATR14 평균 변동폭 4.3%·약 7,275원(갭 포함)|RSI14 53.3 중립|MACD 모멘텀 +0.55%(종가 대비)|20일 평균 거래대금 추정 407.8억원|52주(252거래일) 종가 범위 58.7% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 53,
+            "momentum_score": 53,
+            "volume_score": 56,
+            "volatility_score": 56,
+            "pattern_score": 54,
+            "sentiment_score": 47,
+            "overall_score": 66,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 3,
+            "objective": "compositeUtility"
+          }
+        }
+      ],
+      "sentAt": "2026-12-22T22:31:35.063+00:00",
+      "subscriberCount": 340
+    },
+    {
+      "type": "stock",
       "date": "2026-12-22",
       "stocks": [
         {
@@ -16180,5 +16251,5 @@
       "subscriberCount": 21
     }
   ],
-  "lastUpdated": "2026-12-21T22:32:51.515Z"
+  "lastUpdated": "2026-12-22T22:32:56.745Z"
 }
