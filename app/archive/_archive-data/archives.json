@@ -2,6 +2,77 @@
   "newsletters": [
     {
       "type": "stock",
+      "date": "2026-12-24",
+      "stocks": [
+        {
+          "ticker": "KOSPI:138040",
+          "name": "메리츠금융지주",
+          "close_price": 135300,
+          "rationale": "2026-12-23 종가 135,300원|전일 대비 +4.5% 상승|시가 대비 +3.4% 양봉|20일선 127,720원·종가 5.9% 위|60일선 127,648원·종가 6.0% 위|최근 5거래일 종가 +13.6%|최근 20거래일 종가 +9.3%|20거래일 KOSPI 대비 -1.9%p|직전 20거래일 장중 고점 137,000원까지 +1.3%|직전 60거래일 최고 종가 135,900원까지 +0.4%|거래량 20일 평균의 1.12배|최근 60거래일 중 거래량 상위 29.2%|당일 범위 종가 91.4%·윗꼬리 8.6%|ATR14 평균 변동폭 3.6%·약 4,863원(갭 포함)|RSI14 62.2 강세|MACD 모멘텀 +0.57%(종가 대비)|20일 평균 거래대금 추정 273.1억원|52주(252거래일) 종가 범위 76.1% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 49,
+            "momentum_score": 50,
+            "volume_score": 56,
+            "volatility_score": 56,
+            "pattern_score": 61,
+            "sentiment_score": 66,
+            "overall_score": 80,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 1,
+            "objective": "compositeUtility"
+          }
+        },
+        {
+          "ticker": "KOSPI:032640",
+          "name": "LG유플러스",
+          "close_price": 14990,
+          "rationale": "2026-12-23 종가 14,990원|전일 대비 +2.0% 상승|시가 대비 +2.0% 양봉|20일선 14,992원·종가 0.0% 아래|60일선 14,958원·종가 0.2% 위|최근 5거래일 종가 +2.0%|최근 20거래일 종가 -2.0%|20거래일 KOSPI 대비 -13.2%p|직전 20거래일 장중 고점 16,260원까지 +8.5%|직전 60거래일 최고 종가 16,760원까지 +11.8%|거래량 20일 평균의 0.56배|최근 60거래일 중 거래량 상위 69.2%|당일 범위 종가 100.0%·윗꼬리 0.0%|ATR14 평균 변동폭 3.4%·약 514원(갭 포함)|RSI14 49.4 중립|MACD 모멘텀 -0.35%(종가 대비)|20일 평균 거래대금 추정 192.2억원|52주(252거래일) 종가 범위 32.4% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 52,
+            "momentum_score": 49,
+            "volume_score": 58,
+            "volatility_score": 56,
+            "pattern_score": 54,
+            "sentiment_score": 63,
+            "overall_score": 77,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 2,
+            "objective": "compositeUtility"
+          }
+        },
+        {
+          "ticker": "KOSPI:011200",
+          "name": "HMM",
+          "close_price": 24050,
+          "rationale": "2026-12-23 종가 24,050원|전일 대비 +1.7% 상승|시가 대비 +1.3% 양봉|20일선 23,338원·종가 3.1% 위|60일선 22,548원·종가 6.7% 위|최근 5거래일 종가 +6.4%|최근 20거래일 종가 +8.6%|20거래일 KOSPI 대비 -2.6%p|직전 20거래일 장중 고점 25,100원까지 +4.4%|직전 60거래일 최고 종가 24,850원까지 +3.3%|거래량 20일 평균의 0.69배|최근 60거래일 중 거래량 상위 69.2%|당일 범위 종가 77.8%·윗꼬리 22.2%|ATR14 평균 변동폭 3.4%·약 811원(갭 포함)|RSI14 58.1 중립|MACD 모멘텀 -0.07%(종가 대비)|20일 평균 거래대금 추정 287.6억원|52주(252거래일) 종가 범위 87.8% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 50,
+            "momentum_score": 49,
+            "volume_score": 59,
+            "volatility_score": 53,
+            "pattern_score": 57,
+            "sentiment_score": 63,
+            "overall_score": 76,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 3,
+            "objective": "compositeUtility"
+          }
+        }
+      ],
+      "sentAt": "2026-12-23T22:31:42.595+00:00",
+      "subscriberCount": 340
+    },
+    {
+      "type": "stock",
       "date": "2026-12-23",
       "stocks": [
         {
@@ -16251,5 +16322,5 @@
       "subscriberCount": 21
     }
   ],
-  "lastUpdated": "2026-12-22T22:32:56.745Z"
+  "lastUpdated": "2026-12-23T22:33:02.777Z"
 }
