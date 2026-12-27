@@ -2,6 +2,77 @@
   "newsletters": [
     {
       "type": "stock",
+      "date": "2026-12-28",
+      "stocks": [
+        {
+          "ticker": "KOSDAQ:310210",
+          "name": "보로노이",
+          "close_price": 205000,
+          "rationale": "2026-12-24 종가 205,000원|전일 대비 -3.3% 하락|시가 대비 -2.4% 음봉|20일선 178,925원·종가 14.6% 위|60일선 138,702원·종가 47.8% 위|최근 5거래일 종가 +2.0%|최근 20거래일 종가 +48.0%|20거래일 KOSPI 대비 +36.7%p|직전 20거래일 장중 고점 224,500원까지 +9.5%|직전 60거래일 최고 종가 219,000원까지 +6.8%|거래량 20일 평균의 1.29배|최근 60거래일 중 거래량 상위 10.8%|당일 범위 종가 26.9%·윗꼬리 34.6%|ATR14 평균 변동폭 7.2%·약 14,745원(갭 포함)|RSI14 68.5 강세|MACD 모멘텀 +1.15%(종가 대비)|20일 평균 거래대금 추정 288.7억원|52주(252거래일) 종가 범위 40.9% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 60,
+            "momentum_score": 54,
+            "volume_score": 58,
+            "volatility_score": 53,
+            "pattern_score": 52,
+            "sentiment_score": 64,
+            "overall_score": 82,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 1,
+            "objective": "compositeUtility"
+          }
+        },
+        {
+          "ticker": "KOSPI:033780",
+          "name": "KT&G",
+          "close_price": 159200,
+          "rationale": "2026-12-24 종가 159,200원|전일 대비 -2.1% 하락|시가 대비 -1.5% 음봉|20일선 166,400원·종가 4.3% 아래|60일선 178,378원·종가 10.8% 아래|최근 5거래일 종가 -1.0%|최근 20거래일 종가 -11.3%|20거래일 KOSPI 대비 -22.7%p|직전 20거래일 장중 고점 184,500원까지 +15.9%|직전 60거래일 최고 종가 196,200원까지 +23.2%|거래량 20일 평균의 0.56배|최근 60거래일 중 거래량 상위 95.8%|당일 범위 종가 22.2%·윗꼬리 11.1%|ATR14 평균 변동폭 2.6%·약 4,157원(갭 포함)|RSI14 31.0 약세|MACD 모멘텀 -0.15%(종가 대비)|20일 평균 거래대금 추정 515.1억원|52주(252거래일) 종가 범위 33.7% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 51,
+            "momentum_score": 55,
+            "volume_score": 57,
+            "volatility_score": 57,
+            "pattern_score": 50,
+            "sentiment_score": 61,
+            "overall_score": 76,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 2,
+            "objective": "compositeUtility"
+          }
+        },
+        {
+          "ticker": "KOSPI:097950",
+          "name": "CJ제일제당",
+          "close_price": 185300,
+          "rationale": "2026-12-24 종가 185,300원|전일 대비 -1.4% 하락|시가 대비 -1.3% 음봉|20일선 186,940원·종가 0.9% 아래|60일선 181,853원·종가 1.9% 위|최근 5거래일 종가 +1.9%|최근 20거래일 종가 -2.5%|20거래일 KOSPI 대비 -13.8%p|직전 20거래일 장중 고점 195,200원까지 +5.3%|직전 60거래일 최고 종가 192,600원까지 +3.9%|거래량 20일 평균의 0.64배|최근 60거래일 중 거래량 상위 87.5%|당일 범위 종가 8.6%·윗꼬리 20.0%|ATR14 평균 변동폭 2.5%·약 4,663원(갭 포함)|RSI14 50.7 중립|MACD 모멘텀 -0.32%(종가 대비)|20일 평균 거래대금 추정 81.5억원|52주(252거래일) 종가 범위 21.3% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 52,
+            "momentum_score": 51,
+            "volume_score": 54,
+            "volatility_score": 57,
+            "pattern_score": 56,
+            "sentiment_score": 60,
+            "overall_score": 75,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 3,
+            "objective": "compositeUtility"
+          }
+        }
+      ],
+      "sentAt": "2026-12-27T22:31:41.525+00:00",
+      "subscriberCount": 343
+    },
+    {
+      "type": "stock",
       "date": "2026-12-24",
       "stocks": [
         {
@@ -16322,5 +16393,5 @@
       "subscriberCount": 21
     }
   ],
-  "lastUpdated": "2026-12-23T22:33:02.777Z"
+  "lastUpdated": "2026-12-27T22:32:56.266Z"
 }
