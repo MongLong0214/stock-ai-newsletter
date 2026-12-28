@@ -2,6 +2,77 @@
   "newsletters": [
     {
       "type": "stock",
+      "date": "2026-12-29",
+      "stocks": [
+        {
+          "ticker": "KOSPI:020000",
+          "name": "한섬",
+          "close_price": 17490,
+          "rationale": "2026-12-28 종가 17,490원|전일 대비 -2.1% 하락|시가 대비 -2.1% 음봉|20일선 17,603원·종가 0.6% 아래|60일선 18,488원·종가 5.4% 아래|최근 5거래일 종가 +3.2%|최근 20거래일 종가 -1.9%|20거래일 KOSPI 대비 -6.5%p|직전 20거래일 장중 고점 19,220원까지 +9.9%|직전 60거래일 최고 종가 21,950원까지 +25.5%|거래량 20일 평균의 1.11배|최근 60거래일 중 거래량 상위 54.2%|당일 범위 종가 26.9%·윗꼬리 0.0%|ATR14 평균 변동폭 3.6%·약 626원(갭 포함)|RSI14 47.9 중립|MACD 모멘텀 +0.27%(종가 대비)|20일 평균 거래대금 추정 9.3억원|52주(252거래일) 종가 범위 20.2% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 51,
+            "momentum_score": 52,
+            "volume_score": 51,
+            "volatility_score": 54,
+            "pattern_score": 50,
+            "sentiment_score": 62,
+            "overall_score": 69,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 1,
+            "objective": "compositeUtility"
+          }
+        },
+        {
+          "ticker": "KOSPI:317400",
+          "name": "자이에스앤디",
+          "close_price": 6900,
+          "rationale": "2026-12-28 종가 6,900원|전일 대비 -3.5% 하락|시가 대비 -2.1% 음봉|20일선 7,176원·종가 3.8% 아래|60일선 7,500원·종가 8.0% 아래|최근 5거래일 종가 +1.0%|최근 20거래일 종가 +8.8%|20거래일 KOSPI 대비 +4.3%p|직전 20거래일 장중 고점 8,280원까지 +20.0%|직전 60거래일 최고 종가 10,250원까지 +48.6%|거래량 20일 평균의 0.25배|최근 60거래일 중 거래량 상위 97.5%|당일 범위 종가 16.7%·윗꼬리 20.8%|ATR14 평균 변동폭 8.4%·약 579원(갭 포함)|RSI14 47.1 중립|MACD 모멘텀 +0.35%(종가 대비)|20일 평균 거래대금 추정 44.9억원|52주(252거래일) 종가 범위 43.1% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 52,
+            "momentum_score": 54,
+            "volume_score": 48,
+            "volatility_score": 54,
+            "pattern_score": 49,
+            "sentiment_score": 62,
+            "overall_score": 68,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 2,
+            "objective": "compositeUtility"
+          }
+        },
+        {
+          "ticker": "KOSDAQ:278280",
+          "name": "천보",
+          "close_price": 25050,
+          "rationale": "2026-12-28 종가 25,050원|전일 대비 +2.0% 상승|시가 대비 +3.3% 양봉|20일선 27,470원·종가 8.8% 아래|60일선 30,625원·종가 18.2% 아래|최근 5거래일 종가 -9.4%|최근 20거래일 종가 -16.4%|20거래일 KOSPI 대비 -20.9%p|직전 20거래일 장중 고점 31,100원까지 +24.2%|직전 60거래일 최고 종가 39,400원까지 +57.3%|거래량 20일 평균의 1.02배|최근 60거래일 중 거래량 상위 40.8%|당일 범위 종가 56.1%·윗꼬리 43.9%|ATR14 평균 변동폭 6.6%·약 1,645원(갭 포함)|RSI14 37.6 약세|MACD 모멘텀 -0.82%(종가 대비)|20일 평균 거래대금 추정 7.1억원|52주(252거래일) 종가 범위 1.1% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 53,
+            "momentum_score": 49,
+            "volume_score": 53,
+            "volatility_score": 59,
+            "pattern_score": 47,
+            "sentiment_score": 58,
+            "overall_score": 67,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 3,
+            "objective": "compositeUtility"
+          }
+        }
+      ],
+      "sentAt": "2026-12-28T22:31:43.02+00:00",
+      "subscriberCount": 343
+    },
+    {
+      "type": "stock",
       "date": "2026-12-28",
       "stocks": [
         {
@@ -16393,5 +16464,5 @@
       "subscriberCount": 21
     }
   ],
-  "lastUpdated": "2026-12-27T22:32:56.266Z"
+  "lastUpdated": "2026-12-28T22:32:43.916Z"
 }
