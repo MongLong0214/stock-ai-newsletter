@@ -2,6 +2,77 @@
   "newsletters": [
     {
       "type": "stock",
+      "date": "2026-12-30",
+      "stocks": [
+        {
+          "ticker": "KOSDAQ:069510",
+          "name": "에스텍",
+          "close_price": 27650,
+          "rationale": "2026-12-29 종가 27,650원|전일 대비 +4.1% 상승|시가 대비 +5.9% 양봉|20일선 27,170원·종가 1.8% 위|60일선 20,747원·종가 33.3% 위|최근 5거래일 종가 -2.6%|최근 20거래일 종가 +6.3%|20거래일 KOSPI 대비 +6.0%p|직전 20거래일 장중 고점 30,000원까지 +8.5%|직전 60거래일 최고 종가 29,650원까지 +7.2%|거래량 20일 평균의 0.14배|최근 60거래일 중 거래량 상위 87.5%|당일 범위 종가 93.9%·윗꼬리 6.1%|ATR14 평균 변동폭 5.8%·약 1,597원(갭 포함)|RSI14 58.5 중립|MACD 모멘텀 -1.33%(종가 대비)|20일 평균 거래대금 추정 14.2억원|52주(252거래일) 종가 범위 89.1% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 61,
+            "momentum_score": 51,
+            "volume_score": 50,
+            "volatility_score": 60,
+            "pattern_score": 54,
+            "sentiment_score": 52,
+            "overall_score": 73,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 1,
+            "objective": "compositeUtility"
+          }
+        },
+        {
+          "ticker": "KOSPI:001390",
+          "name": "KG케미칼",
+          "close_price": 3330,
+          "rationale": "2026-12-29 종가 3,330원|전일 대비 -3.9% 하락|시가 대비 -0.9% 음봉|20일선 3,264원·종가 2.0% 위|60일선 3,487원·종가 4.5% 아래|최근 5거래일 종가 -1.8%|최근 20거래일 종가 +8.3%|20거래일 KOSPI 대비 +8.0%p|직전 20거래일 장중 고점 3,525원까지 +5.9%|직전 60거래일 최고 종가 4,240원까지 +27.3%|거래량 20일 평균의 1.03배|최근 60거래일 중 거래량 상위 17.5%|당일 범위 종가 33.3%·윗꼬리 16.7%|ATR14 평균 변동폭 3.5%·약 116원(갭 포함)|RSI14 50.2 중립|MACD 모멘텀 +1.04%(종가 대비)|20일 평균 거래대금 추정 6.7억원|52주(252거래일) 종가 범위 10.5% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 52,
+            "momentum_score": 51,
+            "volume_score": 52,
+            "volatility_score": 54,
+            "pattern_score": 50,
+            "sentiment_score": 61,
+            "overall_score": 67,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 2,
+            "objective": "compositeUtility"
+          }
+        },
+        {
+          "ticker": "KOSPI:060980",
+          "name": "HL홀딩스",
+          "close_price": 38000,
+          "rationale": "2026-12-29 종가 38,000원|전일 대비 -1.2% 하락|시가 대비 -0.1% 음봉|20일선 35,398원·종가 7.4% 위|60일선 34,810원·종가 9.2% 위|최근 5거래일 종가 +6.1%|최근 20거래일 종가 +14.3%|20거래일 KOSPI 대비 +14.0%p|직전 20거래일 장중 고점 41,600원까지 +9.5%|직전 60거래일 최고 종가 40,100원까지 +5.5%|거래량 20일 평균의 0.48배|최근 60거래일 중 거래량 상위 55.8%|당일 범위 종가 12.5%·윗꼬리 81.3%|ATR14 평균 변동폭 4.5%·약 1,695원(갭 포함)|RSI14 59.5 중립|MACD 모멘텀 +1.23%(종가 대비)|20일 평균 거래대금 추정 10.8억원|52주(252거래일) 종가 범위 32.3% 위치(저점0·고점100)",
+          "signals": {
+            "trend_score": 51,
+            "momentum_score": 52,
+            "volume_score": 48,
+            "volatility_score": 56,
+            "pattern_score": 54,
+            "sentiment_score": 59,
+            "overall_score": 67,
+            "basis": "model_contribution"
+          },
+          "selection": {
+            "strategy": "compositeUtility",
+            "rank": 3,
+            "objective": "compositeUtility"
+          }
+        }
+      ],
+      "sentAt": "2026-12-29T22:32:19.647+00:00",
+      "subscriberCount": 342
+    },
+    {
+      "type": "stock",
       "date": "2026-12-29",
       "stocks": [
         {
@@ -16464,5 +16535,5 @@
       "subscriberCount": 21
     }
   ],
-  "lastUpdated": "2026-12-28T22:32:43.916Z"
+  "lastUpdated": "2026-12-29T22:33:33.631Z"
 }
