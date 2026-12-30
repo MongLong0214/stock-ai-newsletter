@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { VerificationSummary } from '../../../_components/verification-summary'
+import { SearchOutlookCard } from './search-outlook-card'
 import { useGetThemePrediction } from '../../_services/use-get-theme-prediction'
 import { formatPredictionSnapshotCard, getPredictionSnapshotForPresentation } from './presentation'
 
@@ -20,6 +21,7 @@ export default function ThemePrediction({ themeId }: { readonly themeId: string 
     )
   }
   if (isLoading) return <p role="status" className="min-h-12 text-sm text-slate-400">관심도 전망 확인 중…</p>
+  if (item === null) return <SearchOutlookCard themeId={themeId} />
   if (!item || !view || item.abstain || item.pRise == null) {
     return (
       <details className="group rounded-xl border border-slate-800 bg-slate-900/40 text-sm"
