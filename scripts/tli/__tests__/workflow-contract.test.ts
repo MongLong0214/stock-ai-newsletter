@@ -20,6 +20,7 @@ interface WorkflowStep {
 
 interface Workflow {
   readonly on: {
+    readonly push?: { readonly branches: readonly string[]; readonly paths: readonly string[] }
     readonly schedule?: readonly { readonly cron: string }[]
     readonly workflow_dispatch?: { readonly inputs: Record<string, Record<string, unknown>> }
   }
@@ -304,12 +305,29 @@ describe('tli-weekly-learn.yml contract', () => {
     expect(inspect.run).not.toContain('record-decision')
   })
 
+  it('replays relevant main releases with the same read-only steps and no decision dispatch', () => {
+    expect(weeklyLearnWorkflow.on.push).toEqual({
+      branches: ['main'],
+      paths: [
+        '.github/workflows/tli-weekly-learn.yml',
+        'scripts/tli/research/run-weekly-replay.ts',
+        'scripts/tli/research/weekly-evaluation.ts',
+        'scripts/tli/research/weekly-replay-source.ts',
+        'scripts/tli/learn/load-scientific-study.ts',
+        'scripts/tli/research/evaluate-weekly-paths.ts',
+        'scripts/tli/research/evaluate-interest-precision.ts',
+      ],
+    })
+    const inspect = stepByName(steps, 'Inspect prospective lifecycle')
+    expect(inspect.if).toBe("github.event_name == 'schedule' || github.event_name == 'push' || inputs.operation == 'inspect'")
+  })
+
   it('automatically runs retrospective diagnostics without decision flags or individual outputs', () => {
     const runtime = stepByName(steps, 'Prepare pinned offline runtime')
     const replay = stepByName(steps, 'Replay frozen attention and weekly patterns')
     const upload = stepByName(steps, 'Upload prospective gate result')
     expect(weeklyLearnWorkflow.on.schedule).toEqual([{ cron: '0 21 * * 6' }])
-    expect(replay.if).toBe("github.event_name == 'schedule' || (inputs.operation == 'inspect' && !inputs.cycle_id)")
+    expect(replay.if).toBe("github.event_name == 'schedule' || github.event_name == 'push' || (inputs.operation == 'inspect' && !inputs.cycle_id)")
     expect(runtime.if).toBe(replay.if)
     expect(runtime.run).toContain('uv==0.9.25')
     expect(runtime.env).toBeUndefined()

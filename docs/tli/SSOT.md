@@ -129,7 +129,7 @@
 | **Vercel** `30 9 * * 1` → `/api/cron/tli-news/monday-origin` | 월 18:30 | **Monday origin 생성 시도** — `mode=news-only`, `run_key=origin-1830:<date>`. dispatch는 18:30~19:00 KST 창 안에서만 나간다(지연 발화는 건너뜀). 대기 중 19:00 backup full에 대체되거나 실패하면 19:00 full(0단계 일봉 + 6.6단계 origin)이 origin manifest 생성을 **시도**한다(full은 DataLab 등 수집 단계 치명 실패 시 분석 단계의 origin을 건너뛰므로 보장은 아니다). 단 KOSPI 행이 18:00 cutoff 뒤에 처음 저장됐다면 manifest는 생기지만 049 enroll은 거부된다(fail-closed) |
 | GitHub `0 17 * * 6` | 일 02:00 | 주말 full (테마 발견 슬롯 — 비거래일 예측 스냅샷은 스킵됨). 지연이 무해해 GitHub에 남김 — **유일한 GitHub schedule** |
 
-`tli-weekly-learn.yml`은 토 21:00 UTC(일 06:00 KST)에 기존 실험 상태를 확인하고 읽기 전용 주간 검증을 실행한다. 예약 실행의 DB 쓰기는 없다.
+`tli-weekly-learn.yml`은 토 21:00 UTC(일 06:00 KST)에 기존 실험 상태를 확인하고 읽기 전용 주간 검증을 실행한다. 주간 검증 워크플로, 입력 조립, 평가 코드가 `main`에 반영될 때도 같은 검증을 한다. 두 경로 모두 DB에 쓰지 않는다.
 
 **매주 자동으로 확인하는 항목**
 
