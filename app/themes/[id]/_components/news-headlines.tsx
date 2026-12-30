@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { ExternalLink } from 'lucide-react'
+import { Newspaper, ExternalLink } from 'lucide-react'
+import { motion } from 'framer-motion'
 
 interface NewsArticle {
   title: string
@@ -74,39 +75,63 @@ function NewsHeadlines({ articles }: NewsHeadlinesProps) {
     setClientNow(Date.now())
   }, [])
 
-  const [expanded, setExpanded] = useState(false)
-  const seen = new Set<string>()
   const sorted = [...articles]
     .sort((a, b) => new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime())
-    .filter(a => {
-      const key = stripHtml(a.title).trim()
-      if (!key || !Number.isFinite(Date.parse(a.pubDate)) || seen.has(key) || sanitizeUrl(a.link) === '#') return false
-      seen.add(key)
-      return true
-    })
-  if (!sorted.length) return null
-  return (
-    <section className="ta-news">
-      <h2>관련 뉴스</h2>
-      <div className="ta-rows">
-        {(expanded ? sorted : sorted.slice(0, 4)).map(article => (
-          <a key={article.link + article.title} className="ta-headline" href={sanitizeUrl(article.link)}
-            target="_blank" rel="noopener noreferrer" aria-label={stripHtml(article.title) + ' (새 탭)'}>
-            <span>{stripHtml(article.title)}</span>
-            <ExternalLink size={14} aria-hidden />
-            <small>
-              {article.source && article.source + ' · '}
-              {clientNow !== null ? formatRelativeDate(article.pubDate, clientNow) : formatDateFallback(article.pubDate)}
-            </small>
-          </a>
-        ))}
+
+  if (sorted.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center py-12 gap-3">
+        <Newspaper className="w-8 h-8 text-slate-700" />
+        <p className="text-sm text-slate-500 font-mono">뉴스 데이터를 준비하고 있어요</p>
       </div>
-      {sorted.length > 4 && (
-        <button type="button" className="ta-more" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          {expanded ? '뉴스 접기' : '뉴스 더 보기'}
-        </button>
-      )}
-    </section>
+    )
+  }
+
+  return (
+    <div>
+      {/* 기사 목록 */}
+      <div className="divide-y divide-slate-800/60">
+      {sorted.map((article, idx) => (
+          <motion.a
+            key={article.link}
+            href={sanitizeUrl(article.link)}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${stripHtml(article.title)} - ${article.source ?? '뉴스'} (새 탭에서 열기)`}
+            initial={{ opacity: 0, x: -6 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.2, delay: Math.min(idx * 0.03, 0.3) }}
+            className="block px-3 sm:px-4 py-3 hover:bg-white/[0.03] transition-colors group"
+          >
+            {/* Row 1: 번호 + 제목 */}
+            <div className="flex items-start gap-2">
+              <span className="text-[10px] font-mono text-slate-700 w-4 text-right flex-shrink-0 mt-0.5">
+                {idx + 1}
+              </span>
+              <span className="flex-1 text-sm text-slate-300 group-hover:text-white transition-colors min-w-0 break-words whitespace-normal">
+                {stripHtml(article.title)}
+              </span>
+              <ExternalLink className="w-3 h-3 text-slate-700 group-hover:text-emerald-400 transition-colors flex-shrink-0 mt-0.5 hidden sm:block" />
+            </div>
+
+            {/* Row 2: 메타 정보 */}
+            <div className="flex items-center gap-2 mt-1.5 ml-6">
+              {article.source && (
+                <span className="text-[10px] font-mono text-emerald-500/70 px-1.5 py-0.5 rounded bg-emerald-500/5 border border-emerald-500/10 truncate max-w-[100px]">
+                  {article.source}
+                </span>
+              )}
+              <span className="flex-1" />
+              <span className="text-[11px] font-mono text-slate-600">
+                {clientNow !== null
+                  ? formatRelativeDate(article.pubDate, clientNow)
+                  : formatDateFallback(article.pubDate)}
+              </span>
+            </div>
+          </motion.a>
+      ))}
+      </div>
+    </div>
   )
 }
 
