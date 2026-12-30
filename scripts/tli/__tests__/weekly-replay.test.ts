@@ -22,11 +22,13 @@ describe('weekly retrospective diagnostics', () => {
     expect(result.patterns?.weeks[8].scored).toBe(0)
     expect(result.patterns?.weeks[9].scored).toBe(12)
     const summary = weeklySummary({ ...result, episodes: {
+      excluded: { unlabeled: 3, unfinished: 0, inferred: 0, peakMissing: 0, peakMismatch: 0, unavailable: 0, other: 0 },
       cutoff: '2026-12-24', minimumCompleted: 50, closed: 25, observed: 20, supported: 17, distinctThemes: 14, audited: 3,
     } })
     expect(summary).toContain('4/13')
     expect(summary).toContain('정점 근거 일치 17건(14개 테마)')
     expect(summary).toContain('감사 통과 3건')
+    expect(summary).toContain('결과 없음 3건')
     expect(summary).toContain('사용 가능 216건')
     expect(JSON.stringify(result)).not.toMatch(/themeId|prediction|featureInputs|newsObservations|labelSourceRunId/)
     expect(weeklySummary({ purpose: 'cycle_protected' })).toContain('건너뛰었습니다')
@@ -119,6 +121,52 @@ describe('weekly retrospective diagnostics', () => {
     const changed = { ...r, points: r.points.map(p => ({ ...p, keyword_epoch: 2 })) }
     expect(indexWeeklyOutcomes([changed], days, asOf).get(key)).toBeNull()
     expect(indexWeeklyOutcomes([r], days, '2026-01-05T09:00:00Z').size).toBe(0)
+  })
+
+  it('measures late arrivals separately at the first final-day response without stitching observations', async () => {
+    const { replay, read } = synthetic()
+    const result = await loadWeeklyPanel(replay, async (start, end) => {
+      const [one, two, three, four, ...rest] = await read(start, end)
+      const short = { ...one, id: 'late', points: one.points.slice(1), completed_at: end + 'T10:00:00Z' }
+      const interior = { ...two, id: 'gap', points: two.points.slice(0, -1), completed_at: end + 'T10:00:00Z' }
+      const wrong = { ...three, id: 'wrong', points: three.points.map(p => ({ ...p, keyword_epoch: 2 })),
+        completed_at: end + 'T10:00:00Z' }
+      const noEnd = { ...four, id: 'initial', points: four.points.slice(1), completed_at: end + 'T10:00:00Z' }
+      const incompleteEnd = { ...four, id: 'invalid', points: four.points.slice(0, -1), completed_at: end + 'T11:00:00Z' }
+      // Out of order, with complete later attempts that must not replace a response with a gap.
+      return [...rest, one, two, three, four, wrong, short, noEnd, interior, incompleteEnd]
+    })
+    expect(result.coverage).toMatchObject({ usable: 144, incomplete: 72 })
+    expect(result.quality).toMatchObject({ delayed: 36, gap: 18, inconsistent: 18, recovered: 18 })
+    const first = result.panel.samples.slice(0, 4)
+    const current = result.throughEndPanel!.samples.slice(0, 4)
+    expect(first.every(s => !s.path)).toBe(true)
+    expect(current.slice(1).every(s => !s.path)).toBe(true)
+    expect(current[0].path!.values).toEqual(Array.from({ length: 20 }, (_, i) => 20 - i))
+    expect(current[0].path!.availableAt.slice(0, 10) > current[0].path!.dates[19]).toBe(true)
+    const report = evaluateWeeklyReplay(replay, result, 'unused')
+    expect(report.throughEndPatterns!.peakWithin2!.n).toBeGreaterThan(report.patterns!.peakWithin2!.n)
+    expect(weeklySummary(report)).toContain('마지막 거래일 도착 후 18건')
+    expect(JSON.stringify(report)).not.toMatch(/themeId|keyword_group_hash|throughEndPanel|normalizedValues/)
+  })
+
+  it('keeps future retries out and reports the exact frozen reason for missing phase inputs', async () => {
+    const { replay, read } = synthetic()
+    const study = {
+      ...replay.study,
+      featureInputs: replay.study.featureInputs.map(f => ({
+        ...f, bablObservation: null, bablObservationId: null, bablInputSha256: null,
+        bablCandidatePool: null, bablMissingReason: 'source_after_cutoff' as const,
+      })),
+    }
+    const result = await loadWeeklyPanel({ ...replay, study }, async (start, end) => {
+      const [one, ...rest] = await read(start, end)
+      return [...rest, { ...one, points: one.points.slice(1) },
+        { ...one, id: 'late', completed_at: '2030-01-01T10:00:00Z' }]
+    })
+    expect(result.quality).toMatchObject({ delayed: 18, recovered: 0, allMissingWeeks: 18, missingReasons: { source_after_cutoff: 216 } })
+    expect(result.throughEndPanel).toBeNull()
+    expect(result.quality.weeks.every(w => w.missing === w.rows && w.rows === 12)).toBe(true)
   })
 
   it('invokes the offline evaluator once after all floors and rejects a mismatched result', async () => {

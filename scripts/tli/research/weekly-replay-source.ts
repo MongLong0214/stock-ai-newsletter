@@ -53,22 +53,46 @@ export const readWeeklyRuns: PathReader = async (start, end, asOf, hashes) => {
   return [...runs.values()]
 }
 
-export function indexWeeklyOutcomes(rows: readonly ObservedRun[], days: readonly string[], asOf: string) {
-  const byKey = new Map<string, WeeklyPath | null>()
-  // Freeze the earliest matching response even when it is sparse. No best-of-retries selection.
-  for (const run of rows) {
+type ResponseStatus = 'complete' | 'delayed' | 'gap' | 'inconsistent'
+type WindowReview = {
+  first: WeeklyPath | null
+  status: ResponseStatus
+  throughEnd: WeeklyPath | null
+  closed: boolean
+}
+
+/** A delayed final day can be diagnosed prospectively. Never fix an interior gap or mix scales. */
+function reviewWindows(rows: readonly ObservedRun[], days: readonly string[], asOf: string) {
+  const results = new Map<string, WindowReview>()
+  const sorted = [...rows].sort((a, b) => Date.parse(a.completed_at) - Date.parse(b.completed_at)
+    || a.id.localeCompare(b.id))
+  for (const run of sorted) {
     const theme = run.points[0]?.theme_id
     if (!theme || !run.keyword_group_hash || !(Date.parse(run.completed_at) <= Date.parse(asOf))
       || (formatKSTDateFromTimestamp(run.completed_at) ?? '') < days[19]) continue
     const key = theme + '|' + run.keyword_group_hash
-    if (byKey.has(key)) continue
-    byKey.set(key, null)
+    const previous = results.get(key)
+    if (previous?.closed) continue
     const ordered = [...run.points].sort((a, b) => a.trading_date.localeCompare(b.trading_date))
-    if (ordered.length !== 20 || ordered.some((p, i) =>
-      p.theme_id !== theme || p.keyword_epoch !== REPLAY_KEYWORD_EPOCH || p.trading_date !== days[i])) continue
-    byKey.set(key, { dates: days, values: ordered.map(p => p.normalized), availableAt: run.completed_at })
+    const consistent = ordered.every(p => p.theme_id === theme && p.keyword_epoch === REPLAY_KEYWORD_EPOCH
+      && days.includes(p.trading_date)) && new Set(ordered.map(p => p.trading_date)).size === ordered.length
+    const prefix = ordered.every((p, i) => p.trading_date === days[i])
+    const status = !consistent ? 'inconsistent' : !prefix ? 'gap' : ordered.length === 20 ? 'complete' : 'delayed'
+    const path = status === 'complete'
+      ? { dates: days, values: ordered.map(p => p.normalized), availableAt: run.completed_at } : null
+    // The primary series never changes. For the diagnostic, wait only for a missing suffix.
+    // The first full response keeps its own real completion time, never the time of the initial request.
+    if (!previous) results.set(key, { first: path, status, throughEnd: path, closed: status !== 'delayed' })
+    else if (status !== 'delayed') {
+      previous.closed = true
+      previous.throughEnd = path
+    }
   }
-  return byKey
+  return results
+}
+
+export function indexWeeklyOutcomes(rows: readonly ObservedRun[], days: readonly string[], asOf: string) {
+  return new Map([...reviewWindows(rows, days, asOf)].map(([k, review]) => [k, review.first]))
 }
 
 const phaseSlot = CONFIRMATORY_FEATURE_NAMES.indexOf('babl_phase_signal')
@@ -76,7 +100,10 @@ const phaseSlot = CONFIRMATORY_FEATURE_NAMES.indexOf('babl_phase_signal')
 export async function loadWeeklyPanel(replay: ScientificReplay, read: PathReader = readWeeklyRuns) {
   const { featureInputs, dataset: { rows, manifest } } = replay.study
   const asOf = manifest.as_of_cutoff
-  const outcomes = new Map<string, Map<string, WeeklyPath | null>>()
+  const outcomes = new Map<string, ReturnType<typeof reviewWindows>>()
+  const byWeek = new Map(replay.schedule.map(o => [o.originDate, {
+    date: o.originDate, rows: 0, missing: 0, delayed: 0, gap: 0, inconsistent: 0, recovered: 0,
+  }]))
   const today = formatKSTDateFromTimestamp(asOf)!
   for (const o of replay.schedule) {
     const days = getKoreanTradingDateWindow({ baseDate: o.originDate, startOffset: 1, endOffset: 20 })
@@ -85,10 +112,12 @@ export async function loadWeeklyPanel(replay: ScientificReplay, read: PathReader
       .flatMap(f => f.newsObservations[0] ? [f.newsObservations[0].queryHash] : [])
     const runs = await read(days[0], days[19], asOf, hashes)
     console.info('20거래일 응답 확인', o.originDate, runs.length + '건')
-    outcomes.set(o.originDate, indexWeeklyOutcomes(runs, days, asOf))
+    outcomes.set(o.originDate, reviewWindows(runs, days, asOf))
   }
 
   const samples: PathPanel['samples'][number][] = []
+  const throughEnd: PathPanel['samples'][number][] = []
+  const missingReasons: Record<string, number> = {}
   const coverage = { abstain: 0, pending: 0, missing: 0, incomplete: 0, flat: 0, usable: 0 }
   const phases = { missing: 0, rising: 0, cooling: 0, other: 0 }
   for (const [i, f] of featureInputs.entries()) {
@@ -101,11 +130,23 @@ export async function loadWeeklyPanel(replay: ScientificReplay, read: PathReader
     }
     const phase = snapshot.missingFlags[phaseSlot] ? null : f.bablObservation?.phase ?? null
     phases[phase === 'rising' || phase === 'cooling' ? phase : phase == null ? 'missing' : 'other']++
+    const week = byWeek.get(f.baseDate)!
+    week.rows++
+    if (phase === null) {
+      week.missing++
+      const reason = f.bablMissingReason ?? 'unusable_bound_observation'
+      missingReasons[reason] = (missingReasons[reason] ?? 0) + 1
+    }
     const points = [...f.interestObservations].sort((a, b) => a.tradingDate.localeCompare(b.tradingDate))
     // Manifest assembly matched both sources to the same frozen keyword group.
     const hashes = new Set(f.newsObservations.map(n => n.queryHash))
     if (hashes.size !== 1) throw new Error('cannot identify frozen keyword group')
-    const result = outcomes.get(f.baseDate)?.get(f.themeId + '|' + f.newsObservations[0].queryHash)
+    const review = outcomes.get(f.baseDate)?.get(f.themeId + '|' + f.newsObservations[0].queryHash)
+    const result = review?.first
+    if (review && review.status !== 'complete') {
+      week[review.status]++
+      if (review.throughEnd && new Set(review.throughEnd.values).size > 1) week.recovered++
+    }
     if (!outcomes.has(f.baseDate)) coverage.pending++
     else if (result === undefined) coverage.missing++
     else if (!result) coverage.incomplete++
@@ -114,14 +155,27 @@ export async function loadWeeklyPanel(replay: ScientificReplay, read: PathReader
     samples.push({
       themeId: f.themeId, baseDate: f.baseDate, cutoffAt: f.cutoffAt, collectedAt: f.interestRun.completedAt,
       dates: points.map(p => p.tradingDate), rounded: points.map(p => p.rawValue), normalized: points.map(p => p.normalized),
-      phase, pastDates: r.pastDates, futureDates: r.futureDates, label: r.yBinary,
+      phase, pastDates: r.pastDates, futureDates: r.futureDates, label: r.yBinary, gLogRatio: r.gLogRatio,
       availableAt: r.finalizedAt > r.labelSourceRunCompletedAt ? r.finalizedAt : r.labelSourceRunCompletedAt,
       path: result ?? null,
     })
+    const sample = samples[samples.length - 1]
+    throughEnd.push(review?.first === null && review.throughEnd ? { ...sample, path: review.throughEnd } : sample)
   }
   const panel: PathPanel = {
     studyContractId: manifest.study_contract_id, studyContractSha256: manifest.study_contract_sha256,
     origins: replay.schedule, samples,
   }
-  return { panel, coverage, phases }
+  const weeks = [...byWeek.values()]
+  const sum = (key: 'delayed' | 'gap' | 'inconsistent' | 'recovered') => weeks.reduce((total, w) => total + w[key], 0)
+  const quality = {
+    weeks, missingReasons, allMissingWeeks: weeks.filter(w => w.rows > 0 && w.rows === w.missing).length,
+    delayed: sum('delayed'), gap: sum('gap'), inconsistent: sum('inconsistent'), recovered: sum('recovered'),
+  }
+  if (quality.delayed + quality.gap + quality.inconsistent !== coverage.incomplete
+    || Object.values(missingReasons).reduce((a, b) => a + b, 0) !== phases.missing) {
+    throw new Error('weekly diagnostic counts do not reconcile')
+  }
+  const throughEndPanel = quality.recovered > 0 ? { ...panel, samples: throughEnd } : null
+  return { panel, coverage, phases, quality, throughEndPanel }
 }

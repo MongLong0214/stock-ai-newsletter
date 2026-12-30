@@ -23,6 +23,7 @@ describe('weekly historical inventory', () => {
       { ...sample('8'), is_active: true }, { ...sample('9'), episode_end: cutoff },
       { ...sample('10'), episode_end: null }, { ...sample('11'), episode_end: '2026-11-01' },
     ], cutoff)).toEqual({
+      excluded: { unlabeled: 2, unfinished: 0, inferred: 0, peakMissing: 0, peakMismatch: 0, unavailable: 0, other: 0 },
       cutoff, minimumCompleted: 50, closed: 7, observed: 5, supported: 3, distinctThemes: 2, audited: 1,
     })
   })
@@ -35,6 +36,21 @@ describe('weekly historical inventory', () => {
     const row = sample('1', '1', true)
     expect(summarizeEpisodes([{ ...row, outcome: { ...row.outcome, ...delta } }], cutoff))
       .toMatchObject({ observed: 1, supported: 0, audited: 0 })
+  })
+
+  it('reports one primary reason per observed exclusion, only in the aggregate', () => {
+    const data = [
+      { is_completed: false, peak_date: null }, { boundary_source: 'imported' }, { peak_date: null },
+      { peak_date: '2026-11-01' }, { source_data_cutoff: cutoff }, { episode_id: 'other' },
+    ].map((delta, i) => {
+      const row = sample(String(i))
+      return { ...row, outcome: { ...row.outcome, ...delta } }
+    })
+    const report = summarizeEpisodes([...data, { ...sample('empty'), outcome: [] }], cutoff)
+    expect(report.excluded).toEqual({
+      unlabeled: 1, unfinished: 1, inferred: 1, peakMissing: 1, peakMismatch: 1, unavailable: 1, other: 1,
+    })
+    expect(Object.values(report.excluded).reduce((a, b) => a + b)).toBe(report.observed - report.supported)
   })
 
   it('rejects ambiguous or missing inventories', () => {

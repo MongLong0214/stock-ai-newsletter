@@ -9,7 +9,7 @@ export function synthetic(n = 18) {
   })
   const fixture = buildScientificM1Fixture('known_signal', origins, '2026-12-24T09:00:00.000Z')
   const rows = fixture.dataset.rows.map(r => ({
-    ...r,
+    ...r, gLogRatio: Math.min(1.5, Math.max(-1.5, r.gLogRatio)),
     futureDates: getKoreanTradingDateWindow({ baseDate: r.baseDate, startOffset: 1, endOffset: 5 }),
     finalizedAt: addKoreanTradingDays(r.baseDate, 6) + 'T09:00:00.000Z',
     labelSourceRunCompletedAt: addKoreanTradingDays(r.baseDate, 6) + 'T08:00:00.000Z',
@@ -20,7 +20,7 @@ export function synthetic(n = 18) {
       ...f,
       interestRun: { ...f.interestRun!, sourceMaxDate: dates[19] },
       interestObservations: f.interestObservations.map((p, j) => ({
-        ...p, tradingDate: dates[j], normalized: index % 2 ? j + 1 : 20 - j, rawValue: 0,
+        ...p, tradingDate: dates[j], normalized: index % 2 ? j + 1 : 20 - j, rawValue: index % 2 ? j + 1 : 20 - j,
       })),
     }
   })
