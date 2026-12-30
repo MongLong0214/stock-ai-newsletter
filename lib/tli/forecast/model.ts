@@ -48,7 +48,7 @@ export const computeAnalogWeightedForecast = (
   analogs: AnalogRecord[],
   stage2Gate: Stage2Gate | undefined,
 ): ForecastOutput => {
-  if (!stage2Gate) {
+  if (stage2Gate?.stage2Passed !== true) {
     throw new Error('Stage 2 gate artifact required')
   }
 

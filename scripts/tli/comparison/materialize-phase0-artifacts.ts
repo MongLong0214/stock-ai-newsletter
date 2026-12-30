@@ -9,6 +9,7 @@ import {
   type RetrievalCandidate,
 } from '@/lib/tli/analog/baselines'
 import { isClosedBefore } from '@/lib/tli/analog/completed-episode'
+import { computeCandidateConcentrationStats } from '@/lib/tli/forecast/evidence-quality'
 import { classifySectorProfile, extractFeatures, type ThemeFeatures } from '@/lib/tli/comparison/features'
 import { normalizeTimeline, normalizeValues, resampleCurve } from '@/lib/tli/comparison/timeline'
 import { keywordJaccard } from '@/lib/tli/comparison/similarity'
@@ -267,31 +268,7 @@ async function deleteRowsInChunks(
   }
 }
 
-export function computeCandidateConcentrationStats(similarities: number[]) {
-  if (similarities.length === 0) {
-    return { gini: 0, top1Weight: 0 }
-  }
-
-  const positive = similarities.map((value) => Math.max(0, value))
-  const total = positive.reduce((sum, value) => sum + value, 0)
-  if (total <= 0) {
-    return { gini: 0, top1Weight: 0 }
-  }
-
-  const weights = positive.map((value) => value / total).sort((a, b) => a - b)
-  const n = weights.length
-  let weightedSum = 0
-  for (let i = 0; i < n; i++) {
-    weightedSum += (i + 1) * weights[i]
-  }
-
-  const gini = (2 * weightedSum) / (n * weights.reduce((sum, value) => sum + value, 0)) - (n + 1) / n
-
-  return {
-    gini: Math.max(0, Math.min(1, roundMetric(gini) ?? 0)),
-    top1Weight: Math.max(...weights),
-  }
-}
+export { computeCandidateConcentrationStats }
 
 export function aggregateRetrievalCandidates(input: {
   candidates: RetrievalCandidate[]

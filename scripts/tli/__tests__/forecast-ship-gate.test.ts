@@ -7,7 +7,6 @@ import { describe, it, expect } from 'vitest'
 import {
   evaluateShipGate,
   type ShipGateInput,
-  type ShipGateVerdict,
   type BrierScoreSet,
   type SliceSummary,
 } from '../../tli/research/forecast-ship-gate'
@@ -53,6 +52,29 @@ const makePassingInput = (overrides: Partial<ShipGateInput> = {}): ShipGateInput
 // --- TCAR-017: ship gate evaluation ---
 
 describe('TCAR-017: evaluateShipGate', () => {
+  it.each<[string, (i: ShipGateInput) => void]>([
+    ['unbounded shadow weeks', x => { x.prospectiveShadowWeeks = Infinity }],
+    ['fractional queries', x => { x.totalLiveQueries += 0.1 }],
+    ['missing global ECE', x => { x.globalECE = NaN }],
+    ['negative slice ECE', x => { x.sliceSummaries.Peak.ece = -0.1 }],
+    ['unknown slice count', x => { x.sliceSummaries.Peak.liveQueries = NaN }],
+    ['unobserved slice', x => { x.sliceSummaries.Peak.liveQueries = x.totalLiveQueries + 1 }],
+    ['missing candidate IBS', x => { x.ibsCandidate = NaN }],
+    ['negative candidate IBS', x => { x.ibsCandidate = -0.1 }],
+    ['impossible baseline IBS', x => { x.ibsBaseline = 1.2 }],
+    ['incomplete losing horizon', x => { x.brierScores.candidate[20] = NaN }],
+    ['invalid baseline horizon', x => { x.brierScores.baseline[5] = 1.1 }],
+    ['negative Brier', x => { x.brierScores.candidate[10] = -0.1 }],
+    ['fractional support', x => { x.confidenceGating.analogSupport = 6.5 }],
+    ['invalid weight', x => { x.confidenceGating.top1AnalogWeight = -0.1 }],
+  ])('rejects %s even when all thresholds appear satisfied', (_name, mutate) => {
+    const input = makePassingInput()
+    mutate(input)
+    const result = evaluateShipGate(input)
+    expect(result.cutoverRecommended).toBe(false)
+    expect(result.failedCriteria).toContain('invalid_metrics')
+  })
+
   it('passes when all criteria are met', () => {
     const result = evaluateShipGate(makePassingInput())
     expect(result.cutoverRecommended).toBe(true)

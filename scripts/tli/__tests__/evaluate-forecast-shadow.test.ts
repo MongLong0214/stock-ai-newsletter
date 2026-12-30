@@ -30,6 +30,27 @@ const makeInput = (overrides: Partial<ShadowEvalInput> = {}): ShadowEvalInput =>
 })
 
 describe('TCAR-017: evaluateForecastShadow', () => {
+  it.each([
+    { sliceName: 'missing', queryCount: 10, ece: NaN },
+    { sliceName: 'early', queryCount: 20, ece: -0.1 },
+    { sliceName: 'growth', queryCount: -10, ece: 0.1 },
+    { sliceName: 'growth', queryCount: 5.1, ece: 0.04 },
+    { sliceName: '  ', queryCount: 60, ece: 0.02 },
+  ])('reports clean totals but vetoes a cutover with bad input %j', row => {
+    const input = makeInput()
+    input.liveQueryRows.push(row)
+    const result = evaluateForecastShadow(input)
+    expect(result.totalLiveQueries).toBe(450)
+    expect(result.shipGateVerdict.cutoverRecommended).toBe(false)
+    expect(result.shipGateVerdict.failedCriteria).toContain('invalid_metrics')
+  })
+
+  it('keeps slice names distinct from the object prototype', () => {
+    const input = makeInput()
+    input.liveQueryRows.push({ sliceName: 'toString', queryCount: 60, ece: 0.02 })
+    expect(evaluateForecastShadow(input).sliceSummaries.toString).toEqual({ liveQueries: 60, ece: 0.02 })
+  })
+
   it('aggregates totalLiveQueries from slice rows', () => {
     const result = evaluateForecastShadow(makeInput())
     expect(result.totalLiveQueries).toBe(450)

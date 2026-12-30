@@ -6,6 +6,7 @@
  * Pure function — no DB calls.
  */
 import { evaluateShipGate, type ShipGateInput, type ShipGateVerdict } from './forecast-ship-gate'
+import { isObservationCount, isUnitMetric } from '@/lib/tli/forecast/evidence-quality'
 import type { ForecastHorizon } from '@/lib/tli/forecast/types'
 
 // --- Types ---
@@ -34,13 +35,17 @@ export interface ShadowEvalResult {
 // --- Shadow Evaluation ---
 
 export const evaluateForecastShadow = (input: ShadowEvalInput): ShadowEvalResult => {
-  const sliceSummaries: Record<string, { liveQueries: number; ece: number }> = {}
+  const groups = new Map<string, { liveQueries: number; ece: number }>()
+  let rejectedLiveQueryRows = 0
   let totalLiveQueries = 0
   for (const row of input.liveQueryRows) {
-    // Skip non-finite rows (fail-closed: corrupt data excluded from aggregation)
-    if (!isFinite(row.queryCount) || !isFinite(row.ece)) continue
+    if (typeof row.sliceName !== 'string' || !row.sliceName.trim() || !isObservationCount(row.queryCount)
+      || !isUnitMetric(row.ece) || !Number.isSafeInteger(totalLiveQueries + row.queryCount)) {
+      rejectedLiveQueryRows++
+      continue
+    }
 
-    const existing = sliceSummaries[row.sliceName]
+    const existing = groups.get(row.sliceName)
     if (existing) {
       // Accumulate: weighted ECE by query count, sum queries
       const totalQueries = existing.liveQueries + row.queryCount
@@ -49,12 +54,14 @@ export const evaluateForecastShadow = (input: ShadowEvalInput): ShadowEvalResult
         : 0
       existing.liveQueries = totalQueries
     } else {
-      sliceSummaries[row.sliceName] = { liveQueries: row.queryCount, ece: row.ece }
+      groups.set(row.sliceName, { liveQueries: row.queryCount, ece: row.ece })
     }
     totalLiveQueries += row.queryCount
   }
 
+  const sliceSummaries = Object.fromEntries(groups)
   const shipGateInput: ShipGateInput = {
+    rejectedLiveQueryRows,
     prospectiveShadowWeeks: input.shadowWeeks,
     totalLiveQueries,
     ibsBaseline: input.ibsBaseline,
