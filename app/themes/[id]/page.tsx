@@ -1,3 +1,4 @@
+import './attention.css'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { siteConfig, schemaIds, ensureKSTTimezone, withOgImageVersion } from '@/lib/constants/seo/config'

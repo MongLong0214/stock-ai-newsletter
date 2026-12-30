@@ -15,6 +15,7 @@ export async function getThemeDetail(id: string): Promise<ThemeDetail> {
 interface PredictionApiEnvelope {
   readonly success: boolean
   readonly data?: {
+    readonly dataSource: 'theme_predictions_v3' | 'none'
     readonly themes: readonly PredictionApiItem[]
   }
   readonly error?: {
@@ -29,5 +30,7 @@ export async function getThemePrediction(themeId: string): Promise<PredictionApi
   const json: PredictionApiEnvelope = await res.json()
   if (!json.success) throw new Error(json.error?.message ?? '알 수 없는 오류')
 
-  return json.data?.themes[0] ?? null
+  if (json.data?.dataSource !== 'theme_predictions_v3') return null
+  const rows = json.data.themes.filter(t => t.themeId.toLowerCase() === themeId.toLowerCase())
+  return rows.length === 1 ? rows[0] : null
 }

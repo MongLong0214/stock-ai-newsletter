@@ -81,6 +81,7 @@ describe('fetchThemeData v4 migration', () => {
         select: () => ({
           eq: () => ({
             eq: () => ({
+              gte: () => ({ order: () => orderedResponse }),
               order: () => orderedResponse,
             }),
             gte: () => ({

@@ -39,6 +39,7 @@ vi.mock('@/lib/supabase', () => ({
                 name_en: null,
                 description: null,
                 first_spike_date: null,
+                keyword_epoch: 1,
               },
               error: null,
             }),
@@ -110,5 +111,32 @@ describe('theme detail route', () => {
     })
 
     expect(response.status).toBe(200)
+  })
+  it('serves the same summary via SSR and API without exposing the historical anchor series', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-30T04:00:00Z'))
+    try {
+      const dates = ['15', '16', '17', '18', '21', '22', '23', '24', '28', '29']
+      const points = dates.map((d, i) => ({ time: '2026-12-' + d, normalized: i < 5 ? 10 : 12, anchor_scaled_value: 927 }))
+      const empty = { data: [], error: null }
+      fetchThemeData.mockResolvedValue({
+        latestScoreRes: empty, scoresRes: empty, stocksRes: empty, comparisonsRes: empty,
+        newsRes: empty, newsArticlesRes: empty, keywordsRes: empty, stockCount: 0, newsArticleCount: 0,
+        interestRes: { data: [
+          { ...points[0], time: '2026-10-05' }, ...points, { ...points[0], time: '2026-12-30' },
+        ], error: null },
+      })
+      const id = '63a8695b-59c1-4aeb-a4e2-f0e71dc5be26'
+      const { GET } = await import('./route')
+      const { loadThemeDetail } = await import('./load-theme-detail')
+      const res = await GET(new Request('http://localhost/api/tli/themes/' + id) as never, { params: Promise.resolve({ id }) })
+      const { data } = await res.json()
+      expect(data.attention).toMatchObject({ date: '2026-12-29', direction: 'up', history: null })
+      expect(data.attention).toEqual((await loadThemeDetail(id))?.attention)
+      expect(data.interestTimeline).toHaveLength(10)
+      expect(JSON.stringify(data)).not.toMatch(/anchor_scaled_value|927|2026-10-05/)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

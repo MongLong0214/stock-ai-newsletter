@@ -1,3 +1,4 @@
+import type { AttentionMetric } from '@/lib/tli/attention-brief'
 /**
  * 테마 상세 데이터 병렬 배치 쿼리 — Supabase 8개 쿼리 동시 실행
  */
@@ -10,6 +11,7 @@ import { fetchPublishedComparisonRowsV4 } from './comparison-v4-reader'
 interface FetchThemeDataParams {
   id: string
   thirtyDaysAgo: string
+  interestFrom?: string
   /** 내부 연구용 명시적 요청에서만 과거 후보를 읽는다. */
   includeResearchComparisons?: boolean
   /** SSR은 service-role을 넘긴다. 기본값은 API 라우트가 쓰던 anon 클라이언트. */
@@ -66,7 +68,7 @@ export interface FetchThemeDataResult {
   stocksRes: SupabaseRes<StockRow>
   comparisonsRes: SupabaseRes<{ id: string; past_theme_id: string; similarity_score: number; current_day: number; past_peak_day: number; past_total_days: number; message: string | null; feature_sim: number | null; curve_sim: number | null; keyword_sim: number | null; past_peak_score: number | null; past_final_stage: string | null; past_decline_days: number | null }>
   newsRes: SupabaseRes<{ time: string; article_count: number }>
-  interestRes: SupabaseRes<{ time: string; normalized: number }>
+  interestRes: SupabaseRes<AttentionMetric>
   newsArticlesRes: SupabaseRes<{ title: string; link: string; source: string | null; pub_date: string }>
   keywordsRes: SupabaseRes<{ keyword: string }>
   stockCount: number
@@ -175,12 +177,13 @@ export async function fetchThemeData(
         .eq('theme_id', id)
         .gte('time', thirtyDaysAgo)
         .order('time', { ascending: true }),
-      // 관심도 시계열 (30일)
+      // 30일 차트와 같은 테마의 과거 관측 횟수를 한 번에 읽는다.
       client
         .from('interest_metrics')
-        .select('time, normalized')
+        .select('time, normalized, anchor_scaled_value')
         .eq('theme_id', id)
-        .gte('time', thirtyDaysAgo)
+        .eq('source', 'naver_datalab')
+        .gte('time', params.interestFrom ?? thirtyDaysAgo)
         .order('time', { ascending: true }),
       // 최근 뉴스 기사 (최신 50건) — 테이블 미존재 시 graceful fallback
       client

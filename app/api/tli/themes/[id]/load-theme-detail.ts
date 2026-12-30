@@ -4,6 +4,7 @@ import { isTableNotFound } from '@/lib/tli/api-utils'
 import { getKSTDateString } from '@/lib/tli/date-utils'
 import type { ThemeDetail } from '@/lib/tli/types'
 import { fetchThemeData, findCriticalThemeDetailError } from './fetch-theme-data'
+import { attentionBrief, attentionStart } from '@/lib/tli/attention-brief'
 import { offsetDate } from '@/lib/tli/theme-comparison'
 import { buildThemeDetailResponse } from './build-response'
 
@@ -18,7 +19,7 @@ export async function loadThemeDetail(
   // 1) 테마 기본 정보 (first_spike_date 포함)
   const { data: theme, error: themeError } = await client
     .from('themes')
-    .select('id, name, name_en, description, first_spike_date')
+    .select('id, name, name_en, description, first_spike_date, keyword_epoch')
     .eq('id', id)
     .eq('is_active', true)
     .maybeSingle()
@@ -33,7 +34,8 @@ export async function loadThemeDetail(
 
   if (!theme) return null
 
-  const thirtyDaysAgo = getKSTDateString(-30)
+  const today = getKSTDateString()
+  const thirtyDaysAgo = offsetDate(today, -30)
 
   // 2) 병렬 배치 쿼리 (keywords 포함)
   const {
@@ -50,6 +52,7 @@ export async function loadThemeDetail(
   } = await fetchThemeData({
     id,
     thirtyDaysAgo,
+    interestFrom: attentionStart(today),
     client,
   })
 
@@ -70,7 +73,10 @@ export async function loadThemeDetail(
   const allScores = scoresRes.data || []
   const stocks = stocksRes.data || []
   const newsList = newsRes.data || []
-  const interestList = interestRes.data || []
+  const metrics = interestRes.data ?? []
+  const interestList = metrics.flatMap(({ time, normalized }) =>
+    time >= thirtyDaysAgo && time < today && normalized != null && Number.isFinite(normalized)
+      && normalized >= 0 && normalized <= 100 ? [{ time, normalized }] : [])
   // theme_news_articles 테이블 미존재 시 빈 배열 (42P01 graceful fallback)
   const newsArticles = (newsArticlesRes.error && isTableNotFound(newsArticlesRes.error))
     ? []
@@ -93,7 +99,7 @@ export async function loadThemeDetail(
 
   // --- 최종 응답 조합 ---
 
-  return buildThemeDetailResponse({
+  const detail = buildThemeDetailResponse({
     theme,
     latestScore,
     dayAgoScore,
@@ -108,4 +114,5 @@ export async function loadThemeDetail(
     newsList,
     interestList,
   })
+  return { ...detail, attention: attentionBrief(metrics, today, theme.keyword_epoch) }
 }
