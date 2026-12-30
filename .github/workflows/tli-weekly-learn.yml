@@ -78,6 +78,24 @@ jobs:
             npm run tli:weekly-learn -- inspect --json-output=tli-weekly-learn-inspect.json
           fi
 
+      - name: Prepare pinned offline runtime
+        if: github.event_name == 'schedule' || (inputs.operation == 'inspect' && !inputs.cycle_id)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/tli-uv"
+          "$RUNNER_TEMP/tli-uv/bin/python" -m pip install --disable-pip-version-check --no-deps uv==0.9.25
+          echo "$RUNNER_TEMP/tli-uv/bin" >> "$GITHUB_PATH"
+
+      - name: Replay frozen attention and weekly patterns
+        if: github.event_name == 'schedule' || (inputs.operation == 'inspect' && !inputs.cycle_id)
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          PYTHONHASHSEED: '0'
+          OPENBLAS_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+        run: node_modules/.bin/tsx scripts/tli/research/run-weekly-replay.ts
+
       - name: Record committed prospective decision
         if: github.event_name == 'workflow_dispatch' && inputs.operation == 'record-decision'
         env:
@@ -96,9 +114,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tli-weekly-learn-${{ github.run_id }}
+          name: tli-weekly-learn-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             tli-weekly-learn-inspect.json
+            tli-weekly-replay.json
             tli-weekly-learn-record.json
           if-no-files-found: warn
           retention-days: 30

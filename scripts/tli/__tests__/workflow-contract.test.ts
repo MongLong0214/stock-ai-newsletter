@@ -304,6 +304,22 @@ describe('tli-weekly-learn.yml contract', () => {
     expect(inspect.run).not.toContain('record-decision')
   })
 
+  it('automatically runs retrospective diagnostics without decision flags or individual outputs', () => {
+    const runtime = stepByName(steps, 'Prepare pinned offline runtime')
+    const replay = stepByName(steps, 'Replay frozen attention and weekly patterns')
+    const upload = stepByName(steps, 'Upload prospective gate result')
+    expect(weeklyLearnWorkflow.on.schedule).toEqual([{ cron: '0 21 * * 6' }])
+    expect(replay.if).toBe("github.event_name == 'schedule' || (inputs.operation == 'inspect' && !inputs.cycle_id)")
+    expect(runtime.if).toBe(replay.if)
+    expect(runtime.run).toContain('uv==0.9.25')
+    expect(runtime.env).toBeUndefined()
+    expect(replay.run).toBe('node_modules/.bin/tsx scripts/tli/research/run-weekly-replay.ts')
+    expect(Object.keys(replay.env ?? {}).join(' ')).not.toMatch(/PROMOTION|EXPOSURE|REGISTRATION/)
+    expect(replay['continue-on-error']).not.toBe(true)
+    expect(upload.with?.path).toContain('tli-weekly-replay.json')
+    expect(upload.with?.path).not.toMatch(/\*|work-dir|dataset|predictions/)
+  })
+
   it('removes legacy repeated evaluation, promotion, rollback, extension, and retraining paths', () => {
     const workflowText = readFileSync('.github/workflows/tli-weekly-learn.yml', 'utf8')
     expect(workflowText).not.toMatch(

@@ -1,8 +1,6 @@
 import { compareUtf8Bytes } from '@/lib/tli/canonical-json'
 import {
-  buildConfirmatoryFeatureVector,
   type ConfirmatoryFeatureInput,
-  type ConfirmatoryFeatureSnapshot,
   type ConfirmatoryInterestRun,
   type ConfirmatoryNewsRun,
 } from '@/lib/tli/features/build-confirmatory-features'
@@ -214,13 +212,13 @@ const resolveNewsRuns = (input: {
   }]
 })
 
-export function buildConfirmatorySnapshots(input: {
+export function assembleConfirmatoryInputs(input: {
   readonly graph: ConfirmatoryManifestGraph
   readonly runs: readonly CollectionRun[]
   readonly interestObservations: readonly InterestObservation[]
   readonly newsObservations: readonly NewsObservation[]
   readonly bablObservations: readonly BablObservation[]
-}): readonly ConfirmatoryFeatureSnapshot[] {
+}): readonly ConfirmatoryFeatureInput[] {
   const { bundle, forecast } = input.graph
   return input.graph.themes.map((binding) => {
     const frozenInterestId = binding.forecast.forecastInterestRunId
@@ -235,7 +233,7 @@ export function buildConfirmatorySnapshots(input: {
       : singleMatching(input.bablObservations, (row) =>
           row.id === binding.study.bablObservationId
           && row.themeId === binding.study.themeId)
-    const builderInput = {
+    return {
       studyOriginManifestId: bundle.id,
       studyOriginManifestSha256: bundle.payloadSha256,
       studyContractId: bundle.studyContract.id,
@@ -265,6 +263,5 @@ export function buildConfirmatorySnapshots(input: {
       bablMissingReason: binding.study.bablMissingReason,
       bablObservation,
     } satisfies ConfirmatoryFeatureInput
-    return buildConfirmatoryFeatureVector(builderInput)
   })
 }

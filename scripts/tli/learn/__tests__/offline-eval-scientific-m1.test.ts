@@ -21,6 +21,11 @@ const buildPlan = (): ScientificM1EvaluationPlan => (
 )
 
 describe('Todo 11 scientific M1 study adapter', () => {
+  it('rejects a correctly hashed file containing labels unavailable at its own cutoff', () => {
+    const file = buildScientificM1Fixture('known_signal', ORIGINS, ORIGINS.at(-1)!.forecastCutoff)
+    expect(() => parseScientificM1StudyInput(file)).toThrow(/after dataset cutoff/)
+  })
+
   it('builds 13 outer Python datasets plus one prospective full fit from 26 origins', () => {
     // Given: one parsed 26-origin study with twelve balanced confirmatory rows per origin.
     const input = parseScientificM1StudyInput(buildScientificM1Fixture())

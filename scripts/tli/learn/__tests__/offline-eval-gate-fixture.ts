@@ -12,8 +12,9 @@ import { computeStudyOriginScheduleSha256 } from '../offline-eval-study-lock'
 
 export const STUDY_ID = 'study-todo-10'
 export const STUDY_SHA256 = 'a'.repeat(64)
+// Keep v1 non-overlap coverage. Real weekly T+5 overlap is tested in scientific-weekly-availability.
 export const weeklyOrigin = (index: number): string => (
-  new Date(Date.UTC(2026, 0, 5 + index * 7)).toISOString().slice(0, 10)
+  new Date(Date.UTC(2026, 0, 5 + index * 7 + (index >= 13 ? 7 : 0))).toISOString().slice(0, 10)
 )
 export const origins = Array.from({ length: 26 }, (_unused, index) => weeklyOrigin(index))
 export const originSchedule = origins.map((originDate) => ({

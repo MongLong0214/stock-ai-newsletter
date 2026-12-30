@@ -126,6 +126,8 @@ const seedDb = (): void => {
       study_origin_manifest_id: row.id,
       rule_version: 'origin-eligibility-v2',
       verdict: 'eligible',
+      matured: true,
+      evaluated_at: '2026-12-01T09:00:00.000Z',
     })),
     tli_forecast_origin_manifests: fixture.forecasts.map((row) => ({ ...row })),
     tli_evidence_artifacts: fixture.evidenceArtifacts.map((row) => ({ ...row })),

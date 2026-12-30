@@ -14,6 +14,7 @@ import {
   sha256CanonicalJson,
   type JsonObject,
 } from '@/lib/tli/canonical-json'
+import { isCalendarDay } from '@/lib/tli/date-utils'
 import { supabaseAdmin } from '@/scripts/tli/shared/supabase-admin'
 import {
   keysetOrExpression,
@@ -21,16 +22,17 @@ import {
   type KeysetColumns,
   type KeysetCursor,
 } from '@/scripts/tli/shared/keyset'
+import { ORIGIN_ELIGIBILITY_RULE_VERSION } from '@/scripts/tli/origins/origin-eligibility'
 import { loadEligibleStudyOriginBindings } from '@/scripts/tli/origins/study-origin-eligibility-source'
 
-export const DATASET_MANIFEST_VERSION = 'tli-dataset-manifest-v1'
+export const DATASET_MANIFEST_VERSION = 'tli-dataset-manifest-v2'
 export const CONFIRMATORY_LABEL_TYPE = 'gt_a'
 export const CONFIRMATORY_LABELER_VERSION = 'gta-v2'
 export const CONFIRMATORY_HORIZON_DAYS = 5
 export const CONFIRMATORY_USE_STATUS = 'confirmatory_eligible'
 export const CONFIRMATORY_USE_REASON = 'gta_v2_exact_contract'
 export const DATASET_PAGE_SIZE = 1000
-const SOURCE_RUN_CHUNK_SIZE = 300
+const SOURCE_RUN_CHUNK_SIZE = 100
 
 const KEYSET_COLUMNS: KeysetColumns = { first: 'base_date', second: 'theme_id', third: 'id' }
 
@@ -48,8 +50,10 @@ export const CONFIRMATORY_QUERY_CONTRACT = {
   rescale_suspect: false,
   outcome: 'y_binary_not_null',
   finalized_at: 'lte_as_of_cutoff',
-  label_source_run_completed_at: 'lte_as_of_cutoff',
+  label_source_run_completed_at: 'complete_lte_as_of_cutoff',
   study_origin_binding: 'required_single_study_contract',
+  study_origin_rule_version: ORIGIN_ELIGIBILITY_RULE_VERSION,
+  study_origin_eligibility: 'latest_matured_eligible_as_of_cutoff',
   keyset: 'base_date_theme_id_id',
 } as const satisfies JsonObject
 
@@ -92,7 +96,7 @@ export interface RawConfirmatoryLabelRow {
 /** loader의 DB 접근 표면. 테스트는 in-memory fake를 주입해 keyset·hash·필터 계약을 직접 반증한다. */
 export interface DatasetDataSource {
   loadStudyContract(studyContractId: string): Promise<StudyContractRow | null>
-  loadStudyOriginBindings(studyContractId: string): Promise<readonly StudyOriginBindingRow[]>
+  loadStudyOriginBindings(studyContractId: string, asOfCutoff: string): Promise<readonly StudyOriginBindingRow[]>
   loadConfirmatoryLabelPage(input: {
     readonly forecastOriginManifestIds: readonly string[]
     readonly asOfCutoff: string
@@ -145,6 +149,32 @@ export interface LoadedDataset {
   readonly manifest: DatasetManifest
   readonly manifestSha256: string
   readonly rows: readonly DatasetRow[]
+}
+
+/**
+ * Both the database loader and the frozen-file path must enforce the same label contract.
+ * KOSPI session membership is certified by the GT-A v2 finalizer, not a second holiday table.
+ * All timestamps reaching here are canonical UTC millisecond strings.
+ */
+export function assertConfirmatoryLabelWindows(rows: readonly DatasetRow[], cutoff: string): void {
+  const ids = new Set<string>()
+  for (const row of rows) {
+    if (ids.has(row.id)) throw new Error(`duplicate label id: ${row.id}`)
+    ids.add(row.id)
+    if (row.finalizedAt > cutoff || row.labelSourceRunCompletedAt > cutoff) {
+      throw new Error(`label or source completed after dataset cutoff: ${row.id}`)
+    }
+    const dates = [...row.pastDates, ...row.futureDates]
+    const horizonStart = Date.parse(`${row.futureDates.at(-1)}T00:00:00+09:00`)
+    if (row.pastDates.length !== CONFIRMATORY_HORIZON_DAYS
+      || row.futureDates.length !== CONFIRMATORY_HORIZON_DAYS
+      || row.pastDates.at(-1) !== row.baseDate
+      || dates.some((day, index) => !isCalendarDay(day) || (index > 0 && day <= dates[index - 1]))
+      || Date.parse(row.finalizedAt) < horizonStart
+      || Date.parse(row.labelSourceRunCompletedAt) < horizonStart) {
+      throw new Error(`inconsistent GT-A label window: ${row.id}`)
+    }
+  }
 }
 
 // ── Canonicalization helpers ──
@@ -206,8 +236,8 @@ export const createSupabaseDatasetDataSource = (): DatasetDataSource => ({
     return (data as StudyContractRow | null) ?? null
   },
 
-  async loadStudyOriginBindings(studyContractId) {
-    return loadEligibleStudyOriginBindings(studyContractId)
+  async loadStudyOriginBindings(studyContractId, asOfCutoff) {
+    return loadEligibleStudyOriginBindings(studyContractId, { retrospectiveAsOf: asOfCutoff })
   },
 
   async loadConfirmatoryLabelPage({ forecastOriginManifestIds, asOfCutoff, after, pageSize }) {
@@ -244,6 +274,8 @@ export const createSupabaseDatasetDataSource = (): DatasetDataSource => ({
       const { data, error } = await supabaseAdmin
         .from('tli_collection_runs')
         .select('id, completed_at')
+        .eq('status', 'complete')
+        .not('completed_at', 'is', null)
         .in('id', chunk)
       if (error) throw new Error(`label source run query failed: ${error.message}`)
       for (const row of (data ?? []) as readonly { readonly id: string; readonly completed_at: string }[]) {
@@ -271,7 +303,7 @@ export const loadConfirmatoryDataset = async (
     throw new Error(`study contract labeler_version must be ${CONFIRMATORY_LABELER_VERSION}`)
   }
 
-  const bindings = await source.loadStudyOriginBindings(input.studyContractId)
+  const bindings = await source.loadStudyOriginBindings(input.studyContractId, asOfCutoff)
   const studyOriginByForecast = new Map<string, string>()
   for (const binding of bindings) {
     if (studyOriginByForecast.has(binding.forecast_origin_manifest_id)) {
@@ -341,6 +373,7 @@ export const loadConfirmatoryDataset = async (
     throw new Error('dataset contains duplicate confirmatory label keys (theme_id, base_date, horizon_days)')
   }
 
+  assertConfirmatoryLabelWindows(rows, asOfCutoff)
   const orderedRowsSha256 = sha256CanonicalJson(rows.map(canonicalDatasetRow))
 
   const manifest: DatasetManifest = {

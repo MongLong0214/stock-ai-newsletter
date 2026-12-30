@@ -11,6 +11,7 @@ const materializeMocks = vi.hoisted(() => ({
   batchQuery: vi.fn(),
   buildEpisodesFromHistory: vi.fn(),
   rangeCallCount: 0,
+  remove: vi.fn(async (): Promise<{ readonly error: DbError | null }> => ({ error: null })),
 }))
 
 vi.mock('@/lib/tli/analog/types', () => ({
@@ -59,7 +60,7 @@ vi.mock('@/scripts/tli/shared/supabase-admin', () => ({
         })),
       })),
       delete: vi.fn(() => ({
-        in: vi.fn(async (): Promise<{ readonly error: DbError | null }> => ({ error: null })),
+        in: materializeMocks.remove,
       })),
       insert: vi.fn(async (): Promise<{ readonly error: DbError | null }> => ({ error: null })),
     })),
@@ -119,6 +120,20 @@ describe('phase0 materialization partial upsert handling', () => {
       expect(column).toBe('theme_id')
       expect(orders, table).toEqual(orderColumns)
       expect(options.chunkSize, table).toBeLessThanOrEqual(3)
+    }
+  })
+
+  it('preserves existing snapshots if the replacement registry is empty or contains duplicate identities', async () => {
+    const { materializePhase0Artifacts } = await import('@/scripts/tli/comparison/materialize-phase0-artifacts')
+    const episode = { theme_id: 'theme-1', episode_number: 1, episode_start: '2026-01-01', is_active: true }
+    materializeMocks.batchQuery.mockImplementation(async (table: string) =>
+      table === 'query_snapshot_v1' ? [{ id: 'snapshot-1' }] : table === 'episode_registry_v1' ? [episode] : [])
+    for (const seeds of [[], [episode, episode], [{ ...episode, theme_id: 'other' }]]) {
+      materializeMocks.rangeCallCount = 0
+      materializeMocks.buildEpisodesFromHistory.mockReturnValue(seeds)
+      await expect(materializePhase0Artifacts()).rejects.toThrow('phase0 episode registry preflight')
+      expect(materializeMocks.remove).not.toHaveBeenCalled()
+      expect(materializeMocks.batchUpsert).not.toHaveBeenCalled()
     }
   })
 

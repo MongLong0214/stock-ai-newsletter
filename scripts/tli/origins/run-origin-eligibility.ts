@@ -20,6 +20,7 @@ import {
 } from '@/scripts/tli/labels/gta-v2-daily'
 import { keysetOrExpression, paginateByKeyset } from '@/scripts/tli/shared/keyset'
 import { supabaseAdmin } from '@/scripts/tli/shared/supabase-admin'
+import { isTransientNetworkError, withRetry } from '@/scripts/tli/shared/utils'
 import { z } from 'zod'
 import {
   evaluateOriginEligibility,
@@ -28,6 +29,10 @@ import {
   type OriginLabelAccounting,
 } from './origin-eligibility'
 import { loadOriginRoster, type OriginRoster } from './origin-roster'
+
+// 재시도는 읽기에만 적용한다. 응답을 잃은 append는 다음 실행에서 원장을 다시 대조한다.
+const readWithRetry = <T>(context: string, read: () => Promise<T>) =>
+  withRetry(read, 3, `origin eligibility ${context}`, { shouldRetry: isTransientNetworkError })
 
 const DB_PAGE_SIZE = 1000
 const ID_CHUNK_SIZE = 300
@@ -351,12 +356,14 @@ export const evaluateAndRecordStudyOriginEligibility = async (input: {
   const scope = input.scope ?? 'all'
   const allBindings: StudyOriginEligibilityBinding[] = []
 
-  for (const study of await loadStudies()) {
-    const studyBindings = await loadBindings(study.id)
+  for (const study of await readWithRetry('studies', loadStudies)) {
+    const studyBindings = await readWithRetry('bindings', () => loadBindings(study.id))
     allBindings.push(...studyBindings)
   }
+  const readLatest = (rows: readonly StudyOriginEligibilityBinding[]) =>
+    readWithRetry('latest', () => loadLatest(rows.map((binding) => binding.studyOriginManifestId)))
   const allLatestPayloads = scope === 'pending'
-    ? await loadLatest(allBindings.map((binding) => binding.studyOriginManifestId))
+    ? await readLatest(allBindings)
     : null
   const bindings = scope === 'pending'
     ? filterPendingOriginEligibilityBindings(
@@ -374,18 +381,20 @@ export const evaluateAndRecordStudyOriginEligibility = async (input: {
   )
 
   const latestPayloads = allLatestPayloads
-    ?? await loadLatest(bindings.map((binding) => binding.studyOriginManifestId))
+    ?? await readLatest(bindings)
   // WHY: 모든 origin의 maturity는 같은 KOSPI 실측 스냅샷에서 파생하고, origin마다 DB를 재조회하지 않는다.
-  const kospiDates = bindings.length > 0 ? await loadKospiDates() : []
+  const kospiDates = bindings.length > 0 ? await readWithRetry('trading dates', loadKospiDates) : []
   const evaluations: RecordedOriginEligibility[] = []
 
   for (const binding of bindings) {
-    const roster = await loadRoster({ originDate: binding.originDate })
+    const roster = await readWithRetry('roster', () => loadRoster({ originDate: binding.originDate }))
     const windows = deriveGtAV2Windows(kospiDates, binding.originDate)
     const matured = windows !== null
       && windows.graceDeadline !== null
       && now >= windows.graceDeadline
-    const labelAccounting = matured ? await loadLabelAccounting(binding) : null
+    const labelAccounting = matured
+      ? await readWithRetry('label accounting', () => loadLabelAccounting(binding))
+      : null
     const result = evaluateOriginEligibility({
       originDate: binding.originDate,
       forecastCutoff: binding.forecastCutoff,

@@ -5,6 +5,12 @@ export function sleep(ms: number) {
   return new Promise(resolve => setTimeout(resolve, ms))
 }
 
+const TRANSIENT_NETWORK_ERROR =
+  /fetch failed|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|socket hang up|timeout/i
+
+export const isTransientNetworkError = (error: unknown): boolean =>
+  TRANSIENT_NETWORK_ERROR.test(error instanceof Error ? error.message : String(error))
+
 /** 재시도 로직이 포함된 API 호출 래퍼 */
 export async function withRetry<T>(
   fn: () => Promise<T>,

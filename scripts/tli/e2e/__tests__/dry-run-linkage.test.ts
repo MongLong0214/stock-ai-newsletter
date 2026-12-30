@@ -84,7 +84,7 @@ describe('Todo 15 hash and identity linkage', () => {
       data: {
         dataset: {
           manifest: {
-            manifest_version: 'tli-dataset-manifest-v1',
+            manifest_version: 'tli-dataset-manifest-v2',
             study_contract_id: STUDY_ID,
             study_contract_sha256: HASH,
             feature_contract_sha256: HASH,

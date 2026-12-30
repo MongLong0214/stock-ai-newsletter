@@ -83,7 +83,9 @@ describe('collector fail-loud report', () => {
       { transport, reserveAttempt },
     )
 
-    expect(report).toEqual({ requested: 1, succeeded: 0, failed: 1, persistenceFailed: 1 })
+    expect(report).toEqual({ requested: 1, succeeded: 0, failed: 1, persistenceFailed: 1,
+      forecastCoverage: { fullWindow: 0, sparse: 0, stale: 0, empty: 0, skippedKeywords: 0, roundedFlatButMoving: 0 },
+    })
   })
 
   it('news snapshot append failure is visible in the typed report', async () => {

@@ -50,6 +50,7 @@ const evaluateSingleOrigin = async (input: {
   readonly kospiDates?: readonly string[]
   readonly latest?: ReadonlyMap<string, LatestOriginEligibilityPayload>
   readonly labelAccounting?: { readonly terminal: number; readonly pending: number; readonly sourceGap: number }
+  readonly insert?: () => Promise<undefined>
   readonly dryRun?: boolean
 }) => {
   const studyOrigin = binding('31111111-1111-4111-8111-111111111111', '2026-07-20')
@@ -83,11 +84,37 @@ const evaluateSingleOrigin = async (input: {
       loadLabelAccounting,
       loadKospiTradingDates,
       loadLatestPayloads: async () => input.latest ?? new Map(),
-      insertEligibility,
+      insertEligibility: input.insert ?? insertEligibility,
     },
   })
   return { report, studyOrigin, loadLabelAccounting, loadKospiTradingDates, insertEligibility }
 }
+
+describe('origin eligibility read retries', () => {
+  it('retries a transient read but never retries a write or a validation error', async () => {
+    const loadStudies = vi.fn().mockRejectedValueOnce(new TypeError('fetch failed')).mockResolvedValue([])
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.useFakeTimers()
+    try {
+      const report = evaluateAndRecordStudyOriginEligibility({ deps: { loadStudies, loadLatestPayloads: async () => new Map() } })
+      await vi.runAllTimersAsync()
+      expect((await report).evaluations).toHaveLength(0)
+      expect(loadStudies).toHaveBeenCalledTimes(2)
+      loadStudies.mockRejectedValueOnce(new Error('invalid contract'))
+      await expect(evaluateAndRecordStudyOriginEligibility({ deps: { loadStudies } })).rejects.toThrow('invalid contract')
+      expect(loadStudies).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+      log.mockRestore()
+    }
+  })
+
+  it('does not repeat an uncertain append', async () => {
+    const insert = vi.fn().mockRejectedValue(new TypeError('fetch failed'))
+    await expect(evaluateSingleOrigin({ now: new Date('2026-09-02T09:00:00Z'), insert })).rejects.toThrow('fetch failed')
+    expect(insert).toHaveBeenCalledTimes(1)
+  })
+})
 
 describe('origin eligibility append dedupe', () => {
   it('latest SHA가 같을 때만 append를 생략한다', () => {

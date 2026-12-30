@@ -66,7 +66,8 @@ const rankValues = (values: readonly number[]): number[] => {
   return ranks
 }
 
-const pearson = (left: readonly number[], right: readonly number[]): number | null => {
+export const pearson = (left: readonly number[], right: readonly number[]): number | null => {
+  if (left.length !== right.length || !left.every(Number.isFinite) || !right.every(Number.isFinite)) return null
   const leftMean = mean(left)
   const rightMean = mean(right)
   if (leftMean === null || rightMean === null) return null

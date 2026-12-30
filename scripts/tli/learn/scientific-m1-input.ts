@@ -4,6 +4,7 @@ import type { ConfirmatoryFeatureInput } from '../../../lib/tli/features/build-c
 import { z } from 'zod'
 
 import {
+  assertConfirmatoryLabelWindows,
   CONFIRMATORY_HORIZON_DAYS,
   CONFIRMATORY_LABELER_VERSION,
   CONFIRMATORY_QUERY_CONTRACT,
@@ -100,6 +101,8 @@ const queryContractSchema = z.object({
   finalized_at: z.literal(CONFIRMATORY_QUERY_CONTRACT.finalized_at),
   label_source_run_completed_at: z.literal(CONFIRMATORY_QUERY_CONTRACT.label_source_run_completed_at),
   study_origin_binding: z.literal(CONFIRMATORY_QUERY_CONTRACT.study_origin_binding),
+  study_origin_rule_version: z.literal(CONFIRMATORY_QUERY_CONTRACT.study_origin_rule_version),
+  study_origin_eligibility: z.literal(CONFIRMATORY_QUERY_CONTRACT.study_origin_eligibility),
   keyset: z.literal(CONFIRMATORY_QUERY_CONTRACT.keyset),
 }).strict()
 
@@ -169,6 +172,7 @@ const assertDatasetManifest = (dataset: LoadedDataset): void => {
   if (sha256CanonicalJson(rows.map(canonicalDatasetRow)) !== manifest.ordered_rows_sha256) {
     throw new ScientificM1InputError('dataset ordered row SHA-256 mismatch')
   }
+  assertConfirmatoryLabelWindows(rows, manifest.as_of_cutoff)
   const keys = rows.map((row) => `${row.baseDate}|${row.themeId}|${row.horizonDays}`)
   const uniqueKeyCount = new Set(keys).size
   if (

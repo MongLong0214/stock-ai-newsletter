@@ -61,7 +61,7 @@ const COLUMNS = {
 
 export function createSupabaseConfirmatoryFeatureBatchDataSource(
   client: SupabaseConfirmatoryClient,
-  options: SupabaseConfirmatorySourceOptions = {},
+  options: SupabaseConfirmatorySourceOptions & { readonly keywordEpoch?: number } = {},
 ): ConfirmatoryFeatureBatchDataSource {
   const { pageSize, idChunkSize } = resolveSourceOptions(options)
   return {
@@ -106,12 +106,14 @@ export function createSupabaseConfirmatoryFeatureBatchDataSource(
     loadInterestObservationsByRunIds(collectionRunIds) {
       return readChunkedPages({
         table: TABLES.interest, pageSize, idChunkSize, ids: collectionRunIds,
-        createChunkQuery: (ids) => selectFrom(client, TABLES.interest, COLUMNS.interest)
-          .in('collection_run_id', ids)
-          .order('collection_run_id', { ascending: true })
-          .order('theme_id', { ascending: true })
-          .order('trading_date', { ascending: true })
-          .order('id', { ascending: true }),
+        createChunkQuery: (ids) => {
+          const query = selectFrom(client, TABLES.interest, COLUMNS.interest).in('collection_run_id', ids)
+          if (options.keywordEpoch !== undefined) query.eq('keyword_epoch', String(options.keywordEpoch))
+          return query.order('collection_run_id', { ascending: true })
+            .order('theme_id', { ascending: true })
+            .order('trading_date', { ascending: true })
+            .order('id', { ascending: true })
+        },
         parser: parseInterestObservations,
       })
     },

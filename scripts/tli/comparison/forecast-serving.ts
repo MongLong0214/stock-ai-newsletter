@@ -59,6 +59,10 @@ export const readServingVersion = (state: ControlPlaneState): ServingVersionResu
     return { version: null, serving: false, reason: 'no_rollback_target' }
   }
 
+  if (!state.shipVerdictArtifactId?.trim()) {
+    return { version: null, serving: false, reason: 'missing_ship_verdict' }
+  }
+
   return { version: state.productionVersion, serving: true }
 }
 

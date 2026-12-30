@@ -1,4 +1,6 @@
+import { buildConfirmatoryFeatureVector } from '@/lib/tli/features/build-confirmatory-features'
 import type {
+  ConfirmatoryFeatureInput,
   ConfirmatoryBablMissingReason,
   ConfirmatoryBablObservation,
   ConfirmatoryFeatureSnapshot,
@@ -8,7 +10,7 @@ import type {
 import { compareUtf8Bytes } from '@/lib/tli/canonical-json'
 
 import {
-  buildConfirmatorySnapshots,
+  assembleConfirmatoryInputs,
   ConfirmatoryFeatureBatchError,
   type ConfirmatoryManifestGraph,
   validateConfirmatoryManifestGraph,
@@ -181,6 +183,15 @@ export async function loadConfirmatoryFeatureBatch(
   request: ConfirmatoryFeatureBatchRequest,
   dataSource: ConfirmatoryFeatureBatchDataSource,
 ): Promise<ConfirmatoryFeatureBatch> {
+  const { inputs, ...metadata } = await loadFrozenConfirmatoryInputs(request, dataSource)
+  return { ...metadata, snapshots: inputs.map(buildConfirmatoryFeatureVector) }
+}
+
+/** Offline evaluation builds each vector from its frozen inputs, never a latest snapshot. */
+export async function loadFrozenConfirmatoryInputs(
+  request: ConfirmatoryFeatureBatchRequest,
+  dataSource: ConfirmatoryFeatureBatchDataSource,
+): Promise<Omit<ConfirmatoryFeatureBatch, 'snapshots'> & { readonly inputs: readonly ConfirmatoryFeatureInput[] }> {
   const studyOriginManifestId = readStudyOriginManifestId(request)
   const bundle = await dataSource.loadStudyOriginBundle(studyOriginManifestId)
   if (bundle === null) {
@@ -220,7 +231,7 @@ export async function loadConfirmatoryFeatureBatch(
     ...selectedNewsRunIds,
   ])].sort(compareUtf8Bytes)
   const runs = await dataSource.loadCollectionRunsByIds(collectionRunIds)
-  const snapshots = buildConfirmatorySnapshots({
+  const inputs = assembleConfirmatoryInputs({
     graph,
     runs,
     interestObservations,
@@ -239,6 +250,6 @@ export async function loadConfirmatoryFeatureBatch(
     forecastOriginManifestSha256: forecast.payloadSha256,
     originDate: forecast.originDate,
     forecastCutoff: forecast.forecastCutoff,
-    snapshots,
+    inputs,
   }
 }

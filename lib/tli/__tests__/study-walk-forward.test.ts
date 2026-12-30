@@ -10,9 +10,9 @@ import {
 
 const CUTOFF_SUFFIX = 'T09:00:00.000Z'
 
-/** `2026-01-05` + 7n calendar days, i.e. one weekly origin per Monday. */
+/** Non-overlap control. Leave an empty week before test 1 to retain the v1 prefix. */
 const originDate = (index: number): string => (
-  new Date(Date.UTC(2026, 0, 5) + index * 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  new Date(Date.UTC(2026, 0, 5) + (index + (index >= 13 ? 1 : 0)) * 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
 )
 
 const makeOrigins = (count: number): StudyOrigin[] => (
