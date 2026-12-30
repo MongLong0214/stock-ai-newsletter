@@ -107,11 +107,11 @@ describe('비교 첫 화면', () => {
 
 describe('테마 상세에서 예측이 없을 때', () => {
   it.each([null, { pRise: .91, ciLower: .9, ciUpper: .93, abstain: true, abstainReasons: [],
-    phase: null, trailing90d: { n: 0, topSignalPrecision: null } }])('검증 중과 보류 모두 중복 지표와 예측 숫자를 숨긴다', data => {
+    phase: null, trailing90d: { n: 0, topSignalPrecision: null } }])('관측과 전망이 없으면 사유만 알리고 검증 진행률과 예측 숫자를 숨긴다', data => {
     state.prediction.mockReturnValue({ data, isLoading: false, isError: false })
     const html = renderToStaticMarkup(<ThemePrediction themeId="a" />)
-    expect(html).toContain(data ? '자료 확인 필요' : '검증 중')
-    expect(html).not.toMatch(/%|현재 단계|방향|보합|예상 범위|기다려|대기|상세 안내/)
+    expect(html).toContain('최근 10거래일을 비교할 자료가 부족해요')
+    expect(html).not.toMatch(/%|검증 중|현재 단계|방향|보합|예상 범위|기다려|대기|상세 안내/)
     expect(state.readiness).not.toHaveBeenCalled()
   })
   it('네트워크 오류를 검증 중으로 표시하지 않는다', () => {

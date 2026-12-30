@@ -1,5 +1,6 @@
 /** API 응답 타입 */
 
+import type { AttentionBrief } from '@/lib/tli/attention-brief'
 import type { Stage, NewsArticle, ConfidenceLevel } from './db'
 import type { Level4ConfidenceTier, Level4SourceSurface } from '@/lib/tli/comparison/level4-types'
 
@@ -123,6 +124,7 @@ export interface ThemeForecastControl {
 }
 
 export interface ThemeDetail {
+  attention?: AttentionBrief | null
   id: string;
   name: string;
   nameEn: string | null;

@@ -1,56 +1,98 @@
 'use client'
 
-import { useState } from 'react'
-import { ChevronDown } from 'lucide-react'
-import { VerificationSummary } from '../../../_components/verification-summary'
+import { Activity, ChevronDown } from 'lucide-react'
+import type { AttentionBrief } from '@/lib/tli/attention-brief'
+import { getLastFinalizedTradingDate, isKoreanTradingDate } from '@/lib/tli/trading-calendar'
 import { useGetThemePrediction } from '../../_services/use-get-theme-prediction'
-import { formatPredictionSnapshotCard, getPredictionSnapshotForPresentation } from './presentation'
+import { availableForecast, currentTitle, historyResult, labels, observedChange } from './attention-copy'
 
-export default function ThemePrediction({ themeId }: { readonly themeId: string }) {
-  const { data: snapshot, isLoading, isError, refetch } = useGetThemePrediction(themeId)
-  const [open, setOpen] = useState(false)
-  const item = getPredictionSnapshotForPresentation(snapshot, { isLoading, isError })
-  const view = item && formatPredictionSnapshotCard(item)
-  if (isError) {
-    return (
-      <p role="status" className="text-sm text-slate-400">
-        관심도 전망을 불러오지 못했어요.{' '}
-        <button type="button" className="min-h-11 text-emerald-300 underline" onClick={() => void refetch()}>다시 시도</button>
-      </p>
-    )
-  }
-  if (isLoading) return <p role="status" className="min-h-12 text-sm text-slate-400">관심도 전망 확인 중…</p>
-  if (!item || !view || item.abstain || item.pRise == null) {
-    return (
-      <details className="group rounded-xl border border-slate-800 bg-slate-900/40 text-sm"
-        onToggle={e => setOpen(e.currentTarget.open)}>
-        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2 px-4 marker:hidden [&::-webkit-details-marker]:hidden">
-          <h2 className="mr-auto font-medium text-white">5거래일 관심도 전망</h2>
-          <span className="text-slate-400">{item?.abstain ? '자료 확인 필요' : '검증 중'}</span>
-          <ChevronDown size={16} aria-hidden className="text-slate-400 group-open:rotate-180" />
-        </summary>
-        {open && (
-          <div className="space-y-2 px-4 pb-4 text-sm leading-relaxed break-keep text-slate-300">
-            {view?.reasonLabel && <p>{view.reasonLabel}</p>}
-            <VerificationSummary themeId={themeId.toLowerCase()} />
-          </div>
-        )}
-      </details>
-    )
-  }
+type Props = {
+  themeId: string
+  attention?: AttentionBrief | null
+  timeline?: readonly { date: string; value: number }[]
+}
+
+const day = (date: string) => Number(date.slice(5, 7)) + '월 ' + Number(date.slice(8, 10)) + '일'
+
+function RecentBars({ timeline, date }: Pick<Props, 'timeline'> & { date: string }) {
+  const points = timeline?.filter(p => p.date <= date && isKoreanTradingDate(p.date)).slice(-10)
+  if (!points || points.length < 10 || points.at(-1)?.date !== date) return null
+  const max = Math.max(...points.map(p => p.value))
+  if (!Number.isFinite(max) || max <= 0) return null
+  return (
+    <div className="ta-bars" aria-hidden="true">
+      {[points.slice(0, 5), points.slice(5)].map((block, i) => (
+        <div key={i}>
+          <div>{block.map(p => <i key={p.date} style={{ height: p.value / max * 100 + '%' }} />)}</div>
+          <span>{i === 0 ? '직전 5일' : '최근 5일'}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export default function ThemePrediction({ themeId, attention: a, timeline }: Props) {
+  const { data, isLoading, isError, refetch } = useGetThemePrediction(themeId)
+  const forecast = !isError && !isLoading ? availableForecast(data, themeId, getLastFinalizedTradingDate()) : null
+  const date = forecast?.date ?? a?.date
+  const history = a?.history
+  const result = history && historyResult(history)
+  if (!forecast && !a && isLoading) return <div className="ta-pending" aria-busy="true" aria-label="검색 관심도" />
+  if (!forecast && !a && !isError) return (
+    <section className="ta-empty">
+      <h2>검색 관심도</h2>
+      <p>최근 10거래일을 비교할 자료가 부족해요.</p>
+    </section>
+  )
 
   return (
-    <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/50 p-5 text-sm break-keep">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-bold text-white">5거래일 관심도 전망</h2>
-        <time dateTime={item.predictionDate} className="text-xs text-slate-400">{item.predictionDate} 기준</time>
+    <section className="ta-hero" aria-labelledby="ta-title">
+      <div className="ta-heading">
+        <h2 id="ta-title"><Activity size={18} aria-hidden />검색 관심도{forecast && ' 전망'}</h2>
+        {date && <time dateTime={date}>{day(date)} 기준</time>}
       </div>
-      <p className="text-lg leading-relaxed text-slate-100">
-        다음 5거래일 평균 검색 관심도가 직전 5거래일보다 10% 이상 높아질 확률은{' '}
-        <strong className="text-2xl text-emerald-300">{view.probabilityLabel}</strong>예요.
-      </p>
-      <p className="text-slate-300">{view.ciLabel && `예상 범위 ${view.ciLabel} · `}{view.trailingPrecisionLabel}</p>
-      <p className="text-xs text-slate-400">검색 관심도에 대한 전망입니다. 매수·매도 판단의 근거로 사용하지 마세요.</p>
+      {forecast ? (
+        <div className="ta-message">
+          <p className="ta-title">{forecast.summary}</p>
+          <p className="ta-context">다음 5거래일 평균이 10% 이상 오를 확률 <strong>{forecast.label}</strong></p>
+        </div>
+      ) : a && (
+        <div className="ta-message">
+          <div className="ta-copy">
+            <p className="ta-title">{currentTitle(a)}</p>
+            <p className="ta-context">5거래일 평균, 직전 대비 <strong data-trend={a.direction}>{observedChange(a.changePct)}</strong></p>
+          </div>
+          <RecentBars timeline={timeline} date={a.date} />
+        </div>
+      )}
+      {!forecast && a && result && (
+        <div className="ta-pattern">
+          <span>과거 {labels[a.direction]} 직후 5거래일</span>
+          <strong data-trend={result.direction}>{result.text}</strong>
+        </div>
+      )}
+      {isError && (
+        <p role="status" className="ta-retry">
+          전망을 불러오지 못했어요. <button type="button" onClick={() => void refetch()}>다시 시도</button>
+        </p>
+      )}
+      {(a || forecast) && (
+        <details className="ta-method">
+          <summary>산출 기준 <ChevronDown size={15} aria-hidden /></summary>
+          {forecast ? (
+            <p>확률 추정 범위는 {forecast.interval}입니다. 기준일까지 5거래일과 다음 5거래일의 평균 검색 관심도를 비교합니다. 10% 이상 오르지 않는 경우에는 보합과 하락이 모두 포함됩니다.</p>
+          ) : (
+            <>
+              <p>네이버 데이터랩 검색 관심도의 5거래일 평균을 직전 5거래일과 비교합니다. 10% 이상 오르면 상승, 10% 이상 내리면 하락, 그 사이는 보합입니다.</p>
+              {a?.spike ? <p>하루에 최근 5거래일 관심도의 절반 이상이 몰렸습니다. 그날을 제외하면 평균이 직전보다 높지 않습니다.</p>
+                : a?.reversal ? <p>최근 5거래일 중 처음 이틀의 평균과 비교해 사흘째와 나흘째 모두 10% 이상 움직인 뒤, 마지막 날 반대편으로 10% 이상 넘어섰습니다.</p>
+                : a?.recent && <p>최근 흐름은 마지막 3거래일의 평균을 그 앞 2거래일과 비교합니다.</p>}
+              {history && <p>이 테마가 같은 방향을 보인 직후 5거래일의 기록입니다. {history.first}부터 {history.last}까지 결과 기간이 겹치지 않는 {history.total}건 중 상승 {history.up}번, 보합 {history.level}번, 하락 {history.down}번입니다. 과거 횟수로 미래 확률을 추정하지 않습니다.</p>}
+            </>
+          )}
+          <p>검색 관심도는 주가나 수익률을 예측하지 않습니다.</p>
+        </details>
+      )}
     </section>
   )
 }
