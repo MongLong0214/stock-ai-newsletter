@@ -42,7 +42,7 @@ describe('비교 요약', () => {
   it('두 시점의 실제 우위와 순위 역전, 각 테마 변화를 분리한다', () => {
     const s = scores([series(a, 57, 56), series(b, 59, 54)])
     expect(s.headline).toBe('소재·부품이 2점 앞서요')
-    expect(s.change).toBe('일주일 전엔 2차전지가 2점 앞섰어요.')
+    expect(s.change).toBe('일주일 새 2차전지를 추월했어요.')
     expect(s.rows.map(r => [r.name, r.delta])).toEqual([['소재·부품', 5], ['2차전지', 1]])
     expect(s.asOf).toBe(today)
   })
@@ -58,7 +58,8 @@ describe('비교 요약', () => {
     const s = scores([series(a, 57, 56), series(b, 59, 54), series(c, 66, 66)])
     expect(s.headline).toContain('AI 반도체')
     expect(s.headline).toContain('7점')
-    expect(s.change).toMatch(/소재·부품.*5점/)
+    expect(s.change).toMatch(/소재·부품.*가장 많이 올랐/)
+    expect(s.change).not.toContain('5점')
     expect(scores([series(a, 57, 56), series(b, 59, 54), series(c, 59, 66)]).headline).toContain('공동')
     expect(scores([series(a, 35, 56), series(b, 32, 54), series(c, 47, 66)]).change).not.toMatch(/상승|올랐/)
   })
@@ -74,6 +75,12 @@ describe('비교 요약', () => {
       expect(s.headline).not.toMatch(/앞서|선두|동점/)
     }
     expect(scores([series(a, 57, null), series(b, 59, 54)]).change).toBeNull()
+  })
+  it('보정으로 순위가 바뀐 경우 당일 항목을 종합점수 격차의 원인으로 단정하지 않는다', () => {
+    const first = { ...series(a, 52, 50), adjustment: 7, factors: { interest: 20, news: 15, volatility: 0, activity: 10 } }
+    const next = { ...series(b, 50, 49), adjustment: -2, factors: { interest: 25, news: 12, volatility: 0, activity: 15 } }
+    expect(scores([first, next]).driver).toBeNull()
+    expect(scores([first, next]).headline).toContain('2차전지가 2점')
   })
   it('기록된 점수와 일치하는 정상 가중치만 계산하고 내부 계산 자료를 제거한다', () => {
     expect(weightedFactors(components, 52)).toEqual({ interest: 25, news: 12, volatility: 0, activity: 15 })

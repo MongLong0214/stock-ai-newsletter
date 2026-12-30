@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server'
 import { isSupabasePlaceholder } from '@/lib/supabase'
 
-/** UUID 형식 검증 정규식 */
-export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export { UUID_RE } from './uuid'
 
 /** 캐시 프리셋 (Vercel Edge 캐시 강제용 CDN-Cache-Control 포함)
  *  - TLI 테마/점수는 일 단위 갱신 → 장기 캐시 안전

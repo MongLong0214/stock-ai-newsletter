@@ -5,7 +5,8 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { ArrowLeft, ArrowUpRight, Check, Link2, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import { resolveSelection, type Period } from '@/lib/tli/comparison-insights'
-import type { ComparisonTheme } from '@/lib/tli/theme-comparison'
+import { MAX_COMPARE_THEMES, type ComparisonTheme } from '@/lib/tli/theme-comparison'
+import { UUID_RE } from '@/lib/tli/uuid'
 import { useComparison, useComparisonCatalog } from '../../_services/use-comparison'
 import { ThemePicker } from './theme-picker'
 import { ScoreHistory } from './score-history'
@@ -22,7 +23,7 @@ function Retry({ label, onClick }: { label: string; onClick: () => void }) {
 
 function Pending({ label }: { label: string }) {
   return (
-    <div role="status" className="tc-panel flex min-h-60 flex-col justify-center gap-4 p-6 sm:p-10">
+    <div role="status" className="tc-panel tc-pending flex flex-col justify-center gap-4 p-6 sm:p-10">
       <span className="sr-only">{label}</span>
       <div className="h-4 w-20 rounded-md bg-white/10" />
       <div className="h-9 w-2/3 rounded-lg bg-white/10" />
@@ -71,7 +72,10 @@ export default function ComparisonScreen() {
   const requested = (params.get('ids') ?? '').split(',').map(id => id.trim().toLowerCase()).filter(Boolean)
   const { themes, excluded } = catalog.data ? resolveSelection(catalog.data, requested) : { themes: [], excluded: 0 }
   const ids = themes.map(t => t.id)
-  const comparison = useComparison(ids)
+  // Shared links already specify their series. Wait for the catalog to validate membership before display.
+  const direct = catalog.isLoading && requested.length >= 2 && requested.length <= MAX_COMPARE_THEMES
+    && requested.every(id => UUID_RE.test(id)) && new Set(requested).size === requested.length
+  const comparison = useComparison(direct ? requested : ids)
   const history = comparison.data
   const matches = history && themes.length >= 2 && history.themes.length === themes.length
     && history.themes.every((s, i) => s.id === ids[i])

@@ -9,12 +9,13 @@ import { colors, LineKey, patterns } from './line-key'
 const shortDate = (date: string) => date.slice(5).replace('-', '/')
 type Mode = '차트' | '날짜별' | '항목별'
 
-export default function ScoreEvidence({ data, themes, end, period, showFactors }: {
+export default function ScoreEvidence({ data, themes, end, period, showFactors, driver }: {
   data: ComparisonData
   themes: ComparisonTheme[]
   end: string
   period: Period
   showFactors: boolean
+  driver: string | null
 }) {
   const [view, setView] = useState<Mode>('차트')
   const mode = !showFactors && view === '항목별' ? '차트' : view
@@ -24,8 +25,12 @@ export default function ScoreEvidence({ data, themes, end, period, showFactors }
   const low = Math.max(0, Math.min(...values) - 3)
   const high = Math.min(100, Math.max(...values) + 3)
   const factors = mode === '항목별'
+  const adjusted = data.themes.some(t => t.adjustment)
   const rows = factors
-    ? FACTOR_KEYS.map(key => ({ label: FACTOR_LABELS[key], values: data.themes.map(t => t.factors?.[key]) }))
+    ? [
+        ...FACTOR_KEYS.map(key => ({ label: FACTOR_LABELS[key], values: data.themes.map(t => t.factors?.[key]) })),
+        ...(adjusted ? [{ label: '최근 흐름 보정', values: data.themes.map(t => t.adjustment) }] : []),
+      ]
     : [...days].reverse().map(d => ({ label: shortDate(d.date), values: d.values }))
 
   return (
@@ -74,6 +79,7 @@ export default function ScoreEvidence({ data, themes, end, period, showFactors }
         )
       ) : (
         <>
+          {factors && driver && <p className="text-sm text-slate-200">{driver}</p>}
           <div className="tc-table" tabIndex={0} role="region" aria-label={mode + ' 종합점수'}>
             <table>
               <thead>
@@ -88,13 +94,16 @@ export default function ScoreEvidence({ data, themes, end, period, showFactors }
                 {rows.map(({ label, values }) => (
                   <tr key={label}>
                     <th scope="row">{label}</th>
-                    {values.map((n, i) => <td key={themes[i].id}>{n == null ? '—' : n + '점'}</td>)}
+                    {values.map((n, i) => <td key={themes[i].id}>{n == null ? '—' : (label === '최근 흐름 보정' && n > 0 ? '+' : '') + n + '점'}</td>)}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          {factors && <p className="text-xs text-slate-400">가중치를 반영한 점수예요. 반올림으로 합계가 다를 수 있어요.</p>}
+          {factors && <p className="text-xs text-slate-400">
+            {adjusted ? '네 항목의 합에 최근 흐름을 반영해 종합점수를 계산해요. ' : ''}
+            반올림으로 합계가 다를 수 있어요.
+          </p>}
         </>
       )}
     </div>
