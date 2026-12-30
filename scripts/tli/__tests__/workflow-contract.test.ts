@@ -317,6 +317,7 @@ describe('tli-weekly-learn.yml contract', () => {
         'scripts/tli/research/rehearse-weekly-m1.ts',
         'lib/tli/analog/completed-episode.ts',
         'scripts/tli/learn/load-scientific-study.ts',
+        'scripts/tli/research/evaluate-weekly-direction.ts',
         'scripts/tli/research/evaluate-weekly-paths.ts',
         'scripts/tli/research/evaluate-interest-precision.ts',
       ],

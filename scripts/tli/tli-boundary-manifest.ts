@@ -299,6 +299,7 @@ export const TLI_BOUNDARY_MANIFEST: Record<string, TliFileCategory> = {
   'scripts/tli/research/rehearse-weekly-m1.ts': 'research',
   'scripts/tli/research/weekly-replay-source.ts': 'research',
   'scripts/tli/research/weekly-evaluation.ts': 'research',
+  'scripts/tli/research/evaluate-weekly-direction.ts': 'research',
   'scripts/tli/research/evaluate-weekly-paths.ts': 'research',
   'scripts/tli/research/comparison-v4-backtest.ts': 'research',
   'scripts/tli/research/comparison-v4-baselines.ts': 'research',

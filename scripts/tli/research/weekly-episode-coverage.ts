@@ -28,8 +28,25 @@ export function summarizeEpisodes(input: unknown, cutoff: string) {
   const observed = closed.filter(hasObservedBoundaries)
   const supported = observed.filter(r => isClosedBefore(r, r.outcome, cutoff) && r.outcome?.boundary_source === 'observed')
   const audited = supported.filter(r => isAuditedHistory(r, r.outcome, cutoff))
+  const excluded = {
+    unlabeled: 0, unfinished: 0, inferred: 0, peakMissing: 0, peakMismatch: 0, unavailable: 0, other: 0,
+  }
+  const accepted = new Set(supported.map(r => r.id))
+  for (const r of observed) {
+    if (accepted.has(r.id)) continue
+    const y = r.outcome
+    if (!y) excluded.unlabeled++
+    else if (y.episode_id !== r.id || y.theme_id !== r.theme_id) excluded.other++
+    else if (!y.is_completed) excluded.unfinished++
+    else if (y.boundary_source !== 'observed') excluded.inferred++
+    else if (!y.peak_date || !r.primary_peak_date) excluded.peakMissing++
+    else if (y.peak_date !== r.primary_peak_date || y.peak_date < r.episode_start || y.peak_date > r.episode_end!) {
+      excluded.peakMismatch++
+    } else if (y.source_data_cutoff < r.episode_end! || y.source_data_cutoff >= cutoff) excluded.unavailable++
+    else excluded.other++
+  }
   return {
-    cutoff, minimumCompleted: 50, closed: closed.length, observed: observed.length,
+    excluded, cutoff, minimumCompleted: 50, closed: closed.length, observed: observed.length,
     supported: supported.length, distinctThemes: new Set(supported.map(r => r.theme_id)).size,
     audited: audited.length,
   }

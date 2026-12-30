@@ -13,7 +13,7 @@ export type WeeklyPath = {
 }
 
 export type PathPanel = Omit<PrecisionPanel, 'samples'> & {
-  samples: readonly (PrecisionPanel['samples'][number] & { path: WeeklyPath | null })[]
+  samples: readonly (PrecisionPanel['samples'][number] & { path: WeeklyPath | null; gLogRatio: number })[]
 }
 type History = { id: string; date: string; theme: string; shape: number[] }
 type Outcome = { end: string; availableAt: number; label: boolean; labelAt: number; peak: number; shape: (number[] | null)[] }

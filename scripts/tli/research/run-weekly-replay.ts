@@ -32,7 +32,7 @@ async function run(): Promise<WeeklyReport> {
     delete process.env.SUPABASE_SERVICE_ROLE_KEY
     delete process.env.NEXT_PUBLIC_SUPABASE_URL
     const report = evaluateWeeklyReplay(replay, inputs, dir)
-    const rehearsal = report.model.status === 'collecting' && report.precision
+    const rehearsal = report.model.status !== 'evaluated' && report.support.firstSupported && report.precision
       ? rehearseWeeklyM1(replay, inputs.panel, report.precision, dir) : null
     return await protectedCycle() ? { purpose: 'cycle_protected' } : { ...report, episodes, rehearsal }
   } finally {
