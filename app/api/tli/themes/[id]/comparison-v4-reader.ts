@@ -1,3 +1,4 @@
+import { loadAlignedAnalogs, type AnalogCandidateServingRow, type AnalogEvidenceServingRow } from './aligned-analog-reader'
 import { getServerSupabaseClient } from '@/lib/supabase/server-client'
 import { resolveLevel4ConfidenceTier } from '@/lib/tli/comparison/level4-serving'
 import { isCertificationSourceSurface, type Level4ServingMetadata } from '@/lib/tli/comparison/level4-types'
@@ -52,35 +53,6 @@ interface CalibrationArtifactServingRow {
     empirical_rate: number
     count: number
   }> | null
-}
-
-interface AnalogCandidateServingRow {
-  id: string
-  candidate_theme_id: string
-  candidate_episode_id: string
-  similarity_score: number
-  feature_sim: number | null
-  curve_sim: number | null
-  keyword_sim: number | null
-  rank: number
-}
-
-interface AnalogEvidenceServingRow {
-  candidate_id: string
-  candidate_episode_id: string
-  analog_future_path_summary: {
-    peak_day: number
-    total_days: number
-    final_stage: string
-    post_peak_drawdown: number | null
-  }
-  retrieval_reason: string
-  mismatch_summary: string | null
-  evidence_quality: 'high' | 'medium' | 'low'
-  evidence_quality_score: number
-  analog_support_count: number
-  candidate_concentration_gini: number
-  top1_analog_weight: number
 }
 
 interface EpisodeServingRow {
@@ -373,7 +345,8 @@ export function buildCompletedAnalogComparisonRows(input: {
     const evidence = input.evidenceByCandidateId.get(candidate.id)
     const summary = normalizeAnalogSummary(evidence?.analog_future_path_summary)
     const episode = input.episodeById.get(candidate.candidate_episode_id)
-    if (!evidence || !summary) continue
+    if (!evidence || !summary || !episode || episode.is_active !== false
+      || evidence.candidate_id !== candidate.id || evidence.candidate_episode_id !== candidate.candidate_episode_id) continue
 
     rows.push({
       id: candidate.id,
@@ -387,8 +360,8 @@ export function buildCompletedAnalogComparisonRows(input: {
       curve_sim: candidate.curve_sim,
       keyword_sim: candidate.keyword_sim,
       past_peak_score: null,
-      past_final_stage: episode?.is_active ? null : summary.final_stage,
-      past_decline_days: episode?.is_active ? null : Math.max(summary.total_days - summary.peak_day, 0),
+      past_final_stage: summary.final_stage,
+      past_decline_days: Math.max(summary.total_days - summary.peak_day, 0),
       supportCount: evidence.analog_support_count,
       confidenceTier: evidence.evidence_quality,
       sourceSurface: 'v2_certification',
@@ -399,63 +372,16 @@ export function buildCompletedAnalogComparisonRows(input: {
 }
 
 async function loadLatestCompletedAnalogRows(themeId: string) {
-  const supabase = getServerSupabaseClient()
-  const { data: snapshot, error: snapshotError } = await supabase
-    .from('query_snapshot_v1')
-    .select('id, days_since_episode_start, reconstruction_status')
-    .eq('theme_id', themeId)
-    .neq('reconstruction_status', 'failed')
-    .order('snapshot_date', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-
-  if (snapshotError || !snapshot) {
-    return { data: [], error: snapshotError ?? null }
-  }
-
-  const { data: candidates, error: candidateError } = await supabase
-    .from('analog_candidates_v1')
-    .select('id, candidate_theme_id, candidate_episode_id, similarity_score, feature_sim, curve_sim, keyword_sim, rank')
-    .eq('query_snapshot_id', snapshot.id)
-    .order('rank', { ascending: true })
-    .limit(5)
-
-  if (candidateError || !candidates?.length) {
-    return { data: [], error: candidateError ?? null }
-  }
-
-  const candidateIds = candidates.map((candidate) => candidate.id)
-  const { data: evidenceRows, error: evidenceError } = await supabase
-    .from('analog_evidence_v1')
-    .select('candidate_id, candidate_episode_id, analog_future_path_summary, retrieval_reason, mismatch_summary, evidence_quality, evidence_quality_score, analog_support_count, candidate_concentration_gini, top1_analog_weight')
-    .eq('query_snapshot_id', snapshot.id)
-    .in('candidate_id', candidateIds)
-
-  if (evidenceError || !evidenceRows?.length) {
-    return { data: [], error: evidenceError ?? null }
-  }
-
-  const episodeIds = [...new Set(candidates.map((candidate) => candidate.candidate_episode_id))]
-  const { data: episodeRows, error: episodeError } = await supabase
-    .from('episode_registry_v1')
-    .select('id, is_active')
-    .in('id', episodeIds)
-
-  if (episodeError) {
-    return { data: [], error: episodeError }
-  }
-
+  const { data, error } = await loadAlignedAnalogs(themeId)
+  if (!data) return { data: [], error }
   const analogRows = buildCompletedAnalogComparisonRows({
-    currentDay: snapshot.days_since_episode_start,
-    candidates: candidates as AnalogCandidateServingRow[],
-    evidenceByCandidateId: new Map(
-      evidenceRows.map((row) => [row.candidate_id, row as AnalogEvidenceServingRow]),
-    ),
-    episodeById: new Map(
-      (episodeRows ?? []).map((row) => [row.id, row as EpisodeServingRow]),
-    ),
+    currentDay: data.snapshot.days_since_episode_start,
+    candidates: data.candidates,
+    evidenceByCandidateId: data.evidenceByCandidateId,
+    episodeById: data.episodeById,
   })
 
+  const supabase = getServerSupabaseClient()
   const themeIdsWithCurves = await loadThemeIdsWithCurveData(
     supabase,
     analogRows.map((row) => row.candidate_theme_id),

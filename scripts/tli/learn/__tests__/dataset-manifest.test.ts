@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/scripts/tli/shared/supabase-admin', () => ({ supabaseAdmin: {} }))
 
+import { getKoreanTradingDateWindow } from '@/lib/tli/trading-calendar'
 import { compareKeysetCursor, type KeysetCursor } from '@/scripts/tli/shared/keyset'
 import {
   CONFIRMATORY_QUERY_CONTRACT,
@@ -44,10 +45,10 @@ const makeLabel = (
   rescale_suspect: false,
   y_binary: true,
   g_log_ratio: 0.2,
-  finalized_at: '2026-03-01T09:00:00.000Z',
+  finalized_at: '2026-05-29T09:00:00.000Z',
   label_source_run_id: 'run-ok',
-  past_dates: ['2026-02-23', '2026-02-24', '2026-02-25', '2026-02-26', '2026-02-27'],
-  future_dates: ['2026-03-02', '2026-03-03', '2026-03-04', '2026-03-05', '2026-03-06'],
+  past_dates: getKoreanTradingDateWindow({ baseDate: overrides.base_date, startOffset: -4, endOffset: 0 }),
+  future_dates: getKoreanTradingDateWindow({ baseDate: overrides.base_date, startOffset: 1, endOffset: 5 }),
   ...overrides,
 })
 
@@ -78,7 +79,7 @@ const DEFAULT_BINDINGS = new Map<string, readonly StudyOriginBindingRow[]>([
 ])
 
 const DEFAULT_RUNS = new Map<string, string>([
-  ['run-ok', '2026-03-01T09:00:00.000Z'],
+  ['run-ok', '2026-05-29T09:00:00.000Z'],
   ['run-late', '2026-07-01T09:00:00.000Z'],
 ])
 
@@ -163,6 +164,16 @@ describe('loadConfirmatoryDataset — determinism', () => {
     expect(manifest.manifest_version).toBe(DATASET_MANIFEST_VERSION)
   })
 
+  it('uses the same canonical cutoff for origin eligibility and label selection', async () => {
+    const source = createFake({ labels: goodLabels })
+    const bindings = vi.spyOn(source, 'loadStudyOriginBindings')
+    const { manifest } = await loadConfirmatoryDataset({
+      studyContractId: STUDY_ID, asOfCutoff: '2026-06-01T18:00:00+09:00',
+    }, source)
+    expect(bindings).toHaveBeenCalledWith(STUDY_ID, AS_OF_CUTOFF)
+    expect(manifest.query_contract.study_origin_eligibility).toBe('latest_matured_eligible_as_of_cutoff')
+  })
+
   it('records the exact loader filter contract in the manifest', async () => {
     const { manifest } = await load({ labels: goodLabels })
     expect(manifest.query_contract).toEqual(CONFIRMATORY_QUERY_CONTRACT)
@@ -179,7 +190,7 @@ describe('loadConfirmatoryDataset — large synthetic fixture', () => {
     ])
     const labels: RawConfirmatoryLabelRow[] = []
     for (let day = 0; day < 313; day += 1) {
-      const baseDate = new Date(Date.UTC(2026, 0, 1) + day * 86_400_000).toISOString().slice(0, 10)
+      const baseDate = new Date(Date.UTC(2025, 0, 1) + day * 86_400_000).toISOString().slice(0, 10)
       for (let theme = 0; theme < 100; theme += 1) {
         const themeId = `theme-${String(theme).padStart(4, '0')}`
         labels.push(makeLabel({
@@ -322,6 +333,25 @@ describe('loadConfirmatoryDataset — explicit failures', () => {
       ]],
     ])
     await expect(load({ labels: goodLabels, bindings })).rejects.toThrow('more than once')
+  })
+})
+
+describe('loadConfirmatoryDataset — label chronology', () => {
+  it.each([
+    { future_dates: null },
+    { past_dates: null },
+    { future_dates: ['2026-02-03'] },
+    { future_dates: ['2026-02-03', '2026-02-04', '2026-02-05', '2026-02-05', '2026-02-06'] },
+    { future_dates: ['2026-02-02', '2026-02-03', '2026-02-04', '2026-02-05', '2026-02-06'] },
+    { future_dates: ['2026-02-03', '2026-02-04', '2026-02-05', '2026-02-06', '2026-02-30'] },
+    { past_dates: ['2026-01-26', '2026-01-27', '2026-01-28', '2026-01-29', '2026-01-30'] },
+    { finalized_at: '2026-02-03T10:00:00.000Z' },
+  ])('rejects incomplete or inconsistent GT-A windows %j', async (overrides) => {
+    await expect(load({ labels: [{ ...goodLabels[0], ...overrides }] })).rejects.toThrow(/label window/)
+  })
+  it('rejects label reuse across distinct keys', async () => {
+    const labels = [goodLabels[0], { ...goodLabels[1], id: goodLabels[0].id }]
+    await expect(load({ labels })).rejects.toThrow(/duplicate label id/)
   })
 })
 

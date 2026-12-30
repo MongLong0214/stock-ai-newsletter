@@ -12,6 +12,7 @@
 
 import type { RetrievalSurface } from './types'
 import type { Stage } from '../types/db'
+import { isCalendarDay } from '../date-utils'
 import { dtwSimilarity } from '../comparison/dtw'
 
 // --- Types ---
@@ -54,19 +55,26 @@ interface RetrievalOptions {
 
 // --- Helpers ---
 
-const filterObservableCorpus = (
-  corpus: CorpusEpisode[],
-  snapshotDate: string,
-): CorpusEpisode[] =>
-  corpus.filter(ep =>
-    ep.episodeEnd !== null && ep.episodeEnd <= snapshotDate,
+const filterObservableCorpus = (corpus: CorpusEpisode[], query: QueryInput): CorpusEpisode[] =>
+  !isCalendarDay(query.snapshotDate) ? [] : corpus.filter(ep =>
+    ep.episodeEnd !== null && isCalendarDay(ep.episodeEnd) && ep.episodeEnd < query.snapshotDate
+    && ep.themeId !== query.themeId && ep.episodeId !== query.episodeId,
   )
 
+/** A single level or a straight segment between two samples cannot establish a trajectory. */
+export const hasCurveSignal = (values: readonly number[]): boolean =>
+  values.length >= 3 && values.every(Number.isFinite) && values.some(value => value !== values[0])
+
+const comparableFeatures = (a: Record<string, number>, b: Record<string, number>) => {
+  const keys = Object.keys(a)
+  return keys.length > 0 && keys.length === Object.keys(b).length
+    && keys.every(key => Number.isFinite(a[key]) && Number.isFinite(b[key]))
+}
+
 const euclideanSimilarity = (a: Record<string, number>, b: Record<string, number>): number => {
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)])
   let sumSq = 0
-  for (const key of keys) {
-    const diff = (a[key] ?? 0) - (b[key] ?? 0)
+  for (const key of Object.keys(a)) {
+    const diff = a[key] - b[key]
     sumSq += diff * diff
   }
   const dist = Math.sqrt(sumSq)
@@ -97,7 +105,10 @@ const rankCandidates = (
   topN: number,
 ): RetrievalCandidate[] =>
   scored
-    .sort((a, b) => b.score - a.score)
+    .filter(item => Number.isFinite(item.score))
+    .sort((a, b) => b.score - a.score || a.episode.themeId.localeCompare(b.episode.themeId)
+      || (b.episode.episodeEnd ?? '').localeCompare(a.episode.episodeEnd ?? '')
+      || a.episode.episodeId.localeCompare(b.episode.episodeId))
     .slice(0, topN)
     .map((item, i) => ({
       episodeId: item.episode.episodeId,
@@ -118,17 +129,15 @@ export const retrievePriceVolumeKnn = (
   corpus: CorpusEpisode[],
   options: RetrievalOptions,
 ): RetrievalCandidate[] => {
-  const observable = filterObservableCorpus(corpus, query.snapshotDate)
+  const observable = filterObservableCorpus(corpus, query)
   if (observable.length === 0) return []
 
-  const scored = observable.map(ep => ({
-    episode: ep,
-    score: euclideanSimilarity(query.features, ep.features),
-    featureSim: euclideanSimilarity(query.features, ep.features),
-    curveSim: null as number | null,
-    dtwDist: null as number | null,
-    regimeMatch: query.stage === ep.stage,
-  }))
+  const scored = observable
+    .filter(ep => comparableFeatures(query.features, ep.features))
+    .map(ep => {
+      const score = euclideanSimilarity(query.features, ep.features)
+      return { episode: ep, score, featureSim: score, curveSim: null, dtwDist: null, regimeMatch: query.stage === ep.stage }
+    })
 
   return rankCandidates(scored, 'price_volume_knn', options.topN)
 }
@@ -140,13 +149,13 @@ export const retrieveDtwBaseline = (
   corpus: CorpusEpisode[],
   options: RetrievalOptions,
 ): RetrievalCandidate[] => {
-  if (query.curve.length === 0) return []
+  if (!hasCurveSignal(query.curve)) return []
 
-  const observable = filterObservableCorpus(corpus, query.snapshotDate)
+  const observable = filterObservableCorpus(corpus, query)
   if (observable.length === 0) return []
 
   const scored = observable
-    .filter(ep => ep.curve.length > 0)
+    .filter(ep => hasCurveSignal(ep.curve))
     .map(ep => {
       const sim = dtwSimilarity(query.curve, ep.curve)
       return {
@@ -169,22 +178,22 @@ export const retrieveRegimeFilteredNn = (
   corpus: CorpusEpisode[],
   options: RetrievalOptions,
 ): RetrievalCandidate[] => {
-  const observable = filterObservableCorpus(corpus, query.snapshotDate)
+  const observable = filterObservableCorpus(corpus, query)
 
   // Filter to same stage/regime
-  const sameRegime = observable.filter(ep => ep.stage === query.stage)
+  if (!hasCurveSignal(query.curve)) return []
+  const sameRegime = observable.filter(ep => ep.stage === query.stage && comparableFeatures(query.features, ep.features)
+    && hasCurveSignal(ep.curve) && query.curve.length === ep.curve.length)
   if (sameRegime.length === 0) return []
 
   // Combined: 0.5 feature + 0.5 curve
   const scored = sameRegime.map(ep => {
     const featSim = euclideanSimilarity(query.features, ep.features)
-    const curvSim = query.curve.length > 0 && ep.curve.length > 0
-      ? cosineSim(query.curve, ep.curve)
-      : 0
+    const curvSim = cosineSim(query.curve, ep.curve)
 
     return {
       episode: ep,
-      score: query.curve.length > 0 ? featSim * 0.5 + curvSim * 0.5 : featSim,
+      score: featSim * 0.5 + curvSim * 0.5,
       featureSim: featSim,
       curveSim: curvSim,
       dtwDist: null as number | null,

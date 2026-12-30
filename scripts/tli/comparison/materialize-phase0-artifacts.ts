@@ -1,6 +1,7 @@
 // allow: SIZE_OK - Legacy TLI phase0/v4 coordinator; current edits stay narrow until PRD Phase 4 cleanup.
 import { createDefaultPolicyVersions, type RetrievalSurface } from '@/lib/tli/analog/types'
 import {
+  hasCurveSignal,
   retrieveDtwBaseline,
   retrievePriceVolumeKnn,
   retrieveRegimeFilteredNn,
@@ -13,7 +14,7 @@ import { keywordJaccard } from '@/lib/tli/comparison/similarity'
 import type { ThemeStateHistoryV2, Stage } from '@/lib/tli/types/db'
 import { batchQuery, batchUpsert, groupByThemeId } from '@/scripts/tli/shared/supabase-batch'
 import { supabaseAdmin } from '@/scripts/tli/shared/supabase-admin'
-import { getKSTDateString } from '@/lib/tli/date-utils'
+import { getKSTDateString, isCalendarDay } from '@/lib/tli/date-utils'
 import { buildAnalogEvidence } from '@/scripts/tli/comparison/analog-evidence'
 import {
   buildLabelRow,
@@ -161,7 +162,7 @@ const DELETE_CHUNK_SIZE = 300
 
 const addDays = (date: string, days: number): string => {
   const next = new Date(date)
-  next.setDate(next.getDate() + days)
+  next.setUTCDate(next.getUTCDate() + days)
   return next.toISOString().split('T')[0]
 }
 
@@ -196,7 +197,9 @@ const preserveCompletedEpisodePeak = (input: {
   if (input.episode.primary_peak_date !== null) return input.episode
 
   const existing = input.existingPeaks.get(episodeRegistryKey(input.episode))
-  if (existing?.primary_peak_date == null) return input.episode
+  if (existing?.primary_peak_date == null
+    || existing.primary_peak_date < input.episode.episode_start
+    || existing.primary_peak_date > input.episode.episode_end) return input.episode
 
   return {
     ...input.episode,
@@ -293,63 +296,57 @@ export function aggregateRetrievalCandidates(input: {
   candidates: RetrievalCandidate[]
   topN?: number
 }): AggregatedCandidate[] {
-  const byEpisodeId = new Map<string, AggregatedCandidate>()
-
-  for (const candidate of input.candidates) {
-    const existing = byEpisodeId.get(candidate.episodeId)
-    if (!existing) {
-      byEpisodeId.set(candidate.episodeId, {
-        candidateEpisodeId: candidate.episodeId,
-        candidateThemeId: candidate.themeId,
-        retrievalSurface: candidate.retrievalSurface,
-        similarityScore: candidate.similarityScore,
-        featureSim: candidate.featureSim,
-        curveSim: candidate.curveSim,
-        keywordSim: null,
-        dtwDistance: candidate.dtwDistance,
-        regimeMatch: candidate.regimeMatch,
-        rank: candidate.rank,
-      })
-      continue
-    }
-
-    if (candidate.similarityScore > existing.similarityScore) {
-      existing.similarityScore = candidate.similarityScore
-      existing.retrievalSurface = candidate.retrievalSurface
-    }
-    existing.featureSim = Math.max(existing.featureSim ?? -Infinity, candidate.featureSim ?? -Infinity)
-    existing.curveSim = Math.max(existing.curveSim ?? -Infinity, candidate.curveSim ?? -Infinity)
-    existing.dtwDistance = existing.dtwDistance == null
-      ? candidate.dtwDistance
-      : (candidate.dtwDistance == null ? existing.dtwDistance : Math.min(existing.dtwDistance, candidate.dtwDistance))
-    existing.regimeMatch = existing.regimeMatch || candidate.regimeMatch
+  // Keep the entire winning row. A stronger feature score from another
+  // surface cannot explain a DTW match, and vice versa.
+  const ranked = input.candidates.filter(c =>
+    Number.isFinite(c.similarityScore) && c.similarityScore >= 0 && c.similarityScore <= 1
+    && [c.curveSim, c.featureSim, c.dtwDistance].every(v => v === null || Number.isFinite(v)),
+  ).sort((a, b) => b.similarityScore - a.similarityScore
+    || a.rank - b.rank || a.themeId.localeCompare(b.themeId)
+    || a.episodeId.localeCompare(b.episodeId) || a.retrievalSurface.localeCompare(b.retrievalSurface))
+  const seenEpisodes = new Set<string>()
+  const seenThemes = new Set<string>()
+  const results: AggregatedCandidate[] = []
+  for (const c of ranked) {
+    if (results.length >= (input.topN ?? TOP_ANALOGS)) break
+    if (seenEpisodes.has(c.episodeId) || seenThemes.has(c.themeId)) continue
+    seenEpisodes.add(c.episodeId)
+    seenThemes.add(c.themeId)
+    results.push({
+      candidateEpisodeId: c.episodeId,
+      candidateThemeId: c.themeId,
+      retrievalSurface: c.retrievalSurface,
+      similarityScore: c.similarityScore,
+      featureSim: c.featureSim,
+      curveSim: c.curveSim,
+      keywordSim: null,
+      dtwDistance: c.dtwDistance,
+      regimeMatch: c.regimeMatch,
+      rank: results.length + 1,
+    })
   }
-
-  return [...byEpisodeId.values()]
-    .map((candidate) => ({
-      ...candidate,
-      featureSim: Number.isFinite(candidate.featureSim ?? NaN) ? candidate.featureSim : null,
-      curveSim: Number.isFinite(candidate.curveSim ?? NaN) ? candidate.curveSim : null,
-      keywordSim: Number.isFinite(candidate.keywordSim ?? NaN) ? candidate.keywordSim : null,
-      dtwDistance: Number.isFinite(candidate.dtwDistance ?? NaN) ? candidate.dtwDistance : null,
-    }))
-    .sort((a, b) => b.similarityScore - a.similarityScore)
-    .slice(0, input.topN ?? TOP_ANALOGS)
-    .map((candidate, index) => ({
-      ...candidate,
-      rank: index + 1,
-    }))
+  return results
 }
+
+type CompletedLabel = Pick<PersistedLabelRow, 'episode_id' | 'theme_id' | 'source_data_cutoff' | 'is_completed' | 'peak_date'>
 
 export function selectCandidateEpisodeCorpus(input: {
   completedEpisodes: PersistedEpisodeRow[]
-  allEpisodes: PersistedEpisodeRow[]
+  labelsByEpisodeId: ReadonlyMap<string, CompletedLabel>
   currentThemeId: string
+  cutoff: string
 }) {
-  const pool = input.completedEpisodes.length > 0
-    ? input.completedEpisodes
-    : input.allEpisodes
-  return pool.filter((candidate) => candidate.theme_id !== input.currentThemeId)
+  if (!isCalendarDay(input.cutoff)) return []
+  return input.completedEpisodes.filter(episode => {
+    const { episode_start: start, episode_end: end, primary_peak_date: peak } = episode
+    if (episode.is_active || episode.theme_id === input.currentThemeId || !end
+      || !isCalendarDay(start) || !isCalendarDay(end) || start >= end || end >= input.cutoff
+      || !peak || !isCalendarDay(peak) || peak < start || peak > end) return false
+    const label = input.labelsByEpisodeId.get(episode.id)
+    return label?.is_completed && label.episode_id === episode.id && label.theme_id === episode.theme_id
+      && label.peak_date === peak && isCalendarDay(label.source_data_cutoff)
+      && label.source_data_cutoff >= end && label.source_data_cutoff < input.cutoff
+  })
 }
 
 export function buildRetrievalReason(input: {
@@ -475,8 +472,9 @@ const buildSnapshotFeatureSlice = (input: {
   const scores = input.scoreRows.get(input.themeId) ?? []
   const latestScore = selectLatestScoreAtOrBefore(scores, input.episodeStart, input.snapshotDate)
   const sectorProfile = classifySectorProfile(keywords)
+  const values = interest.map(row => row.normalized)
   const features = extractFeatures({
-    interestValues: interest.map((row) => row.normalized),
+    interestValues: values,
     totalNewsCount: news.reduce((sum, row) => sum + row.article_count, 0),
     activeDays: daysBetween(input.episodeStart, input.snapshotDate),
     keywords,
@@ -490,7 +488,9 @@ const buildSnapshotFeatureSlice = (input: {
 
   return {
     features: toFeatureRecord(features),
-    curve: curve.length > 0 ? resampleCurve(normalizeValues(curve)) : [],
+    // Validate real observations before interpolation turns one sample into 50 identical points.
+    curve: hasCurveSignal(values) && curve.every((p, i) => !i || p.day > curve[i - 1].day)
+      ? resampleCurve(normalizeValues(curve)) : [],
     stage: latestScore?.stage ?? 'Dormant',
     hasInterest: interest.length > 0,
     hasNews: news.length > 0,
@@ -515,7 +515,7 @@ const computeDrawdown = (
   return roundMetric(Math.max(0, 1 - minScore / peakScore))
 }
 
-const buildCorpusEpisodeObservation = (input: {
+export const buildCorpusEpisodeObservation = (input: {
   queryDay: number
   episode: PersistedEpisodeRow
   interestRows: Map<string, InterestRow[]>
@@ -523,7 +523,7 @@ const buildCorpusEpisodeObservation = (input: {
   keywordRows: Map<string, KeywordRow[]>
   scoreRows: Map<string, ScoreRow[]>
   keywordSupportCounts: Map<string, number>
-}): CorpusEpisode => {
+}): CorpusEpisode | null => {
   const scoreRows = input.scoreRows.get(input.episode.theme_id) ?? []
   const observableEndDate = getEpisodeObservableEndDate(input.episode, scoreRows)
   const totalDays = daysBetween(input.episode.episode_start, observableEndDate)
@@ -540,10 +540,12 @@ const buildCorpusEpisodeObservation = (input: {
     keywordSupportCounts: input.keywordSupportCounts,
   })
 
+  if (!snapshot.hasScore || !hasCurveSignal(snapshot.curve)) return null
   return {
     episodeId: input.episode.id,
     themeId: input.episode.theme_id,
-    episodeEnd: observationDate,
+    // The observation prefix and the date on which the full outcome was known are distinct.
+    episodeEnd: input.episode.episode_end,
     features: snapshot.features,
     curve: snapshot.curve,
     stage: snapshot.stage,
@@ -573,7 +575,8 @@ const buildEpisodeOutcomeSummary = (input: {
     )?.stage ?? 'Dormant',
     postPeakDrawdown: input.label?.post_peak_drawdown_20d
       ?? input.label?.post_peak_drawdown_10d
-      ?? computeDrawdown(input.scoreRows, input.episode.primary_peak_date, input.episode.peak_score, 20),
+      ?? computeDrawdown(getScoreRowsInRange(input.scoreRows, input.episode.episode_start, observableEndDate),
+        input.episode.primary_peak_date, input.episode.peak_score, 20),
   }
 }
 
@@ -681,7 +684,7 @@ const loadPersistedLabels = async (themeIds: string[]) =>
 
 export async function materializePhase0Artifacts(): Promise<Phase0MaterializationResult> {
   const { insertedCount } = await backfillThemeStateHistory()
-  const policyVersions = createDefaultPolicyVersions()
+  const policyVersions = { ...createDefaultPolicyVersions(), retrieval_spec_version: '1.1' }
   const today = getKSTDateString()
   const themes = await loadAllThemes()
   const themeIds = themes.map((theme) => theme.id)
@@ -706,15 +709,6 @@ export async function materializePhase0Artifacts(): Promise<Phase0Materializatio
     loadPersistedEpisodes(themeIds),
   ])
   const existingEpisodePeaks = buildExistingEpisodePeaks(existingEpisodesBeforeRefresh)
-  const existingSnapshotIds = existingQuerySnapshots.map((snapshot) => snapshot.id)
-  if (existingSnapshotIds.length > 0) {
-    await deleteRowsInChunks('analog_evidence_v1', 'query_snapshot_id', existingSnapshotIds)
-    await deleteRowsInChunks('analog_candidates_v1', 'query_snapshot_id', existingSnapshotIds)
-  }
-  await deleteRowsInChunks('query_snapshot_v1', 'theme_id', themeIds)
-  await deleteRowsInChunks('label_table_v1', 'theme_id', themeIds)
-  await deleteRowsInChunks('episode_registry_v1', 'theme_id', themeIds)
-
   const episodeSeeds: EpisodeCandidate[] = []
   for (const theme of themes) {
     const history = stateHistoryByTheme.get(theme.id) ?? []
@@ -732,6 +726,25 @@ export async function materializePhase0Artifacts(): Promise<Phase0Materializatio
     const inferredEpisodes = inferEpisodesFromScores(theme.id, scores, theme.is_active)
     episodeSeeds.push(...(inferredEpisodes.length > 0 ? inferredEpisodes : historyEpisodes))
   }
+
+  // Finish building and checking the replacement before the first destructive
+  // operation. An empty upstream read must not clear an existing theme's history.
+  const themeSet = new Set(themeIds)
+  const replacementThemes = new Set(episodeSeeds.map(seed => seed.theme_id))
+  if (!episodeSeeds.length || new Set(episodeSeeds.map(episodeRegistryKey)).size !== episodeSeeds.length
+    || episodeSeeds.some(seed => !themeSet.has(seed.theme_id))
+    || existingEpisodesBeforeRefresh.some(row => !replacementThemes.has(row.theme_id))) {
+    throw new Error('phase0 episode registry preflight: incomplete or duplicate replacement')
+  }
+
+  const existingSnapshotIds = existingQuerySnapshots.map((snapshot) => snapshot.id)
+  if (existingSnapshotIds.length > 0) {
+    await deleteRowsInChunks('analog_evidence_v1', 'query_snapshot_id', existingSnapshotIds)
+    await deleteRowsInChunks('analog_candidates_v1', 'query_snapshot_id', existingSnapshotIds)
+  }
+  await deleteRowsInChunks('query_snapshot_v1', 'theme_id', themeIds)
+  await deleteRowsInChunks('label_table_v1', 'theme_id', themeIds)
+  await deleteRowsInChunks('episode_registry_v1', 'theme_id', themeIds)
 
   await batchUpsert(
     'episode_registry_v1',
@@ -853,7 +866,8 @@ export async function materializePhase0Artifacts(): Promise<Phase0Materializatio
 
   for (const episode of activeEpisodes) {
     const snapshot = latestSnapshotByEpisodeId.get(episode.id)
-    if (!snapshot || snapshot.reconstruction_status === 'failed') continue
+    if (!snapshot || snapshot.reconstruction_status === 'failed' || snapshot.theme_id !== episode.theme_id
+      || !isCalendarDay(snapshot.source_data_cutoff) || snapshot.source_data_cutoff > snapshot.snapshot_date) continue
 
     const queryObservation = buildSnapshotFeatureSlice({
       themeId: episode.theme_id,
@@ -866,9 +880,12 @@ export async function materializePhase0Artifacts(): Promise<Phase0Materializatio
       keywordSupportCounts,
     })
 
+    if (!queryObservation.hasScore || !hasCurveSignal(queryObservation.curve)) continue
+
     const candidateEpisodes = selectCandidateEpisodeCorpus({
       completedEpisodes,
-      allEpisodes: persistedEpisodes,
+      labelsByEpisodeId,
+      cutoff: snapshot.source_data_cutoff,
       currentThemeId: episode.theme_id,
     })
       .map((candidate) => buildCorpusEpisodeObservation({
@@ -880,9 +897,7 @@ export async function materializePhase0Artifacts(): Promise<Phase0Materializatio
         scoreRows: lifecycleScoresByTheme,
         keywordSupportCounts,
       }))
-      .filter((candidate) => candidate.episodeEnd != null && candidate.episodeEnd <= snapshot.snapshot_date)
-      .filter((candidate) => candidate.totalDays >= 7)
-      .filter((candidate) => candidate.curve.length > 0 || Object.keys(candidate.features).length > 0)
+      .filter((candidate): candidate is CorpusEpisode => candidate !== null && candidate.totalDays >= 7)
 
     if (candidateEpisodes.length === 0) continue
 

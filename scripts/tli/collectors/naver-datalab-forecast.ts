@@ -3,6 +3,7 @@ import { canonicalJsonV1Sha256 } from '../../../lib/tli/canonical-json'
 import { ANCHOR_KEYWORD } from './datalab-anchor'
 import {
   buildInterestCollectionRun,
+  type InterestObservationInput,
   forecastInterestRunWindow,
   keywordGroupSha256,
   resolveThemeKeywordGroup,
@@ -31,13 +32,40 @@ import {
 import { isDatalabAnchorEnabled } from './naver-datalab-settings'
 import type { DatalabCollectionOptions, DatalabTheme } from './naver-datalab-types'
 
+// A persisted response can be complete even when the source omits trading days.
+// This is a quality signal, not a change to the immutable response or retry policy.
+const emptyCoverage = () => ({
+  fullWindow: 0, sparse: 0, stale: 0, empty: 0, skippedKeywords: 0, roundedFlatButMoving: 0,
+})
+
+export interface ForecastCollectionReport extends CollectionReport {
+  readonly forecastCoverage: Readonly<ReturnType<typeof emptyCoverage>>
+}
+
+function recordCoverage(
+  coverage: ReturnType<typeof emptyCoverage>,
+  observations: readonly InterestObservationInput[],
+  expectedDates: readonly string[],
+) {
+  const observed = new Set(observations.map(o => o.trading_date))
+  if (!observed.size) coverage.empty++
+  else if (!observed.has(expectedDates[expectedDates.length - 1])) coverage.stale++
+  else if (observed.size !== expectedDates.length || !expectedDates.every(date => observed.has(date))) coverage.sparse++
+  else {
+    coverage.fullWindow++
+    if (observations.every(o => o.raw_value === observations[0].raw_value)
+      && observations.some(o => o.normalized !== observations[0].normalized)) coverage.roundedFlatButMoving++
+  }
+}
+
 export const collectForecastInterestRuns = async (
   themes: DatalabTheme[],
   baseDate: string,
   options: DatalabCollectionOptions = {},
-): Promise<CollectionReport> => {
+): Promise<ForecastCollectionReport> => {
   const anchorEnabled = isDatalabAnchorEnabled()
-  const { startDate, endDate } = forecastInterestRunWindow(baseDate)
+  const { startDate, endDate, tradingDates } = forecastInterestRunWindow(baseDate)
+  const forecastCoverage = emptyCoverage()
   console.log(`\n🔒 forecast interest run 수집 (${startDate} ~ ${endDate}, ${themes.length}개 테마)`)
 
   let requested = 0
@@ -50,7 +78,10 @@ export const collectForecastInterestRuns = async (
     ?? ((request: NaverDatalabRequest) => callNaverDatalab(request, { reserveAttempt: options.reserveAttempt }))
 
   for (const theme of themes) {
-    if (theme.naverKeywords.length === 0) continue
+    if (theme.naverKeywords.length === 0) {
+      forecastCoverage.skippedKeywords++
+      continue
+    }
     const spec = resolveThemeKeywordGroup(theme)
     const keywordGroups = anchorEnabled
       ? [
@@ -133,6 +164,7 @@ export const collectForecastInterestRuns = async (
         if (append.run.status === 'complete') succeeded++
         else failed++
       }
+      if (append.run.status === 'complete') recordCoverage(forecastCoverage, append.observations, tradingDates)
     } catch (error: unknown) {
       if (reusedRunId === null) {
         failed++
@@ -154,7 +186,7 @@ export const collectForecastInterestRuns = async (
   }
 
   console.log(`   ✅ forecast interest run 요청 ${requested}건, 재사용 ${reused}건, 성공 ${succeeded}건, 실패 ${failed}건`)
-  return reused > 0
-    ? { requested, reused, succeeded, failed, persistenceFailed }
-    : { requested, succeeded, failed, persistenceFailed }
+  const { fullWindow, sparse, stale, empty, skippedKeywords, roundedFlatButMoving } = forecastCoverage
+  console.log(`   📊 전망 입력 ${tradingDates.length}거래일 충족 ${fullWindow}건 (반올림 시 변동 소실 ${roundedFlatButMoving}건), 중간 누락 ${sparse}건, 최신일 누락 ${stale}건, 빈 응답 ${empty}건, 검색어 없음 ${skippedKeywords}건`)
+  return { requested, ...(reused > 0 ? { reused } : {}), succeeded, failed, persistenceFailed, forecastCoverage }
 }

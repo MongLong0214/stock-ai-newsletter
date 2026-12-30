@@ -14,7 +14,7 @@
  */
 
 import { assertCanonicalJsonObject, canonicalJsonV1, sha256Hex } from '@/lib/tli/canonical-json'
-import { sleep } from '@/scripts/tli/shared/utils'
+import { isTransientNetworkError, sleep } from '@/scripts/tli/shared/utils'
 import {
   collectionRunAppendPayload,
   type CollectionObservationInput,
@@ -64,11 +64,7 @@ export const buildCollectionRunAppendRequest = <TObservation extends CollectionO
  * 2026-09-14 실측: `TypeError: fetch failed`가 17분에 걸쳐 9/239건 발생해 런이 죽었다
  * (직전 5개 성공 런에는 0건 — 일시적 인프라 장애).
  */
-const TRANSIENT_APPEND_ERROR =
-  /fetch failed|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|socket hang up|timeout/i
-
-export const isTransientAppendError = (message: string): boolean =>
-  TRANSIENT_APPEND_ERROR.test(message)
+export const isTransientAppendError = (message: string): boolean => isTransientNetworkError(message)
 
 /**
  * 이미 커밋된 run을 찾는다 — **재시도 전에 반드시 확인해야 한다.**

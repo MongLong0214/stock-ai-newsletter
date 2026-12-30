@@ -13,6 +13,42 @@ import {
   type CorpusEpisode,
 } from '../analog/baselines'
 
+describe.each([retrievePriceVolumeKnn, retrieveDtwBaseline, retrieveRegimeFilteredNn])('candidate integrity %s', retrieve => {
+  it('never ranks a same-day, unknown, same-theme or self episode and breaks ties independently of input order', () => {
+    const query = makeQuery()
+    const corpus = [
+      makeCorpusEpisode('beta'), makeCorpusEpisode('alpha'),
+      makeCorpusEpisode('live', { episodeEnd: null }),
+      makeCorpusEpisode('invalid', { episodeEnd: '' }),
+      makeCorpusEpisode('same-day', { episodeEnd: query.snapshotDate }),
+      makeCorpusEpisode('past', { themeId: query.themeId }),
+      makeCorpusEpisode(query.episodeId),
+    ]
+    for (const input of [corpus, [...corpus].reverse()]) {
+      expect(retrieve(query, input, { topN: 9 }).map(row => row.episodeId)).toEqual(['alpha', 'beta'])
+    }
+  })
+})
+
+describe.each([retrieveDtwBaseline, retrieveRegimeFilteredNn])('curve quality %s', retrieve => {
+  it('does not score sparse, flat or non-finite curves as evidence of a similar trajectory', () => {
+    for (const curve of [[], [3], [1, 2], [97, 97, 97], [3, NaN, 2]]) {
+      expect(retrieve(makeQuery({ curve }), [makeCorpusEpisode('a')], { topN: 1 })).toEqual([])
+      expect(retrieve(makeQuery(), [makeCorpusEpisode('a', { curve })], { topN: 1 })).toEqual([])
+    }
+  })
+})
+
+describe.each([retrievePriceVolumeKnn, retrieveRegimeFilteredNn])('feature quality %s', retrieve => {
+  it('rejects mismatched, empty and non-finite features instead of filling missing values with zero', () => {
+    const invalid: Record<string, number>[] = [{}, { wrong: 0 }, { ...makeQuery().features, interest: Infinity }]
+    for (const features of invalid) {
+      expect(retrieve(makeQuery(), [makeCorpusEpisode('false', { features })], { topN: 1 })).toEqual([])
+    }
+    expect(retrieve(makeQuery({ features: {} }), [makeCorpusEpisode('false', { features: {} })], { topN: 1 })).toEqual([])
+  })
+})
+
 // --- Test helpers ---
 
 const makeQuery = (overrides: Partial<QueryInput> = {}): QueryInput => ({

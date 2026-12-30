@@ -69,8 +69,9 @@ const buildFeatureInput = (
   driver: FixtureDriver,
   originIndex: number,
   themeIndex: number,
+  scheduled: readonly StudyOrigin[],
 ): ConfirmatoryFeatureInput => {
-  const origin = ORIGINS[originIndex]
+  const origin = scheduled[originIndex]
   const themeId = themeIds[themeIndex]
   if (origin === undefined || themeId === undefined) throw new RangeError('fixture index is outside the frozen schedule')
   const rowIndex = originIndex * THEME_SIGNALS.length + themeIndex
@@ -157,11 +158,11 @@ const buildFeatureInput = (
 
 const rowTimestamp = (date: string, hour: string): string => `${date}T${hour}:00:00.000Z`
 
-const buildDatasetRow = (originIndex: number, themeIndex: number): DatasetRow => {
-  const origin = ORIGINS[originIndex]
+const buildDatasetRow = (originIndex: number, themeIndex: number, scheduled: readonly StudyOrigin[]): DatasetRow => {
+  const origin = scheduled[originIndex]
   const themeId = themeIds[themeIndex]
-  const firstTestOrigin = ORIGINS[13]
-  const firstInnerValidationOrigin = ORIGINS[8]
+  const firstTestOrigin = scheduled[13]
+  const firstInnerValidationOrigin = scheduled[8]
   if (
     origin === undefined
     || themeId === undefined
@@ -171,13 +172,17 @@ const buildDatasetRow = (originIndex: number, themeIndex: number): DatasetRow =>
     throw new RangeError('fixture index is outside the frozen schedule')
   }
   const futureDates = getKoreanTradingDateWindow({ baseDate: origin.originDate, startOffset: 1, endOffset: 5 })
-  const lastFutureDate = futureDates.at(-1) ?? origin.originDate
   const overlapSentinel = originIndex === 2 && themeIndex === 0
   const lateFinalizedSentinel = originIndex === 1 && themeIndex === 0
   const lateSourceSentinel = originIndex === 0 && themeIndex === 0
   const innerOverlapSentinel = originIndex === 3 && themeIndex === 0
   const innerLateFinalizedSentinel = originIndex === 4 && themeIndex === 0
   const innerLateSourceSentinel = originIndex === 5 && themeIndex === 0
+  // Exercise the equality boundary with a full, strictly ordered synthetic observation window.
+  const overlapDate = overlapSentinel ? firstTestOrigin.originDate
+    : innerOverlapSentinel ? firstInnerValidationOrigin.originDate : undefined
+  if (overlapDate) futureDates[4] = overlapDate
+  const lastFutureDate = futureDates[4]
   const labelSignal = readThemeSignal(themeIndex)
   return {
     id: `label-${originIndex.toString().padStart(2, '0')}-${themeIndex}`,
@@ -191,20 +196,16 @@ const buildDatasetRow = (originIndex: number, themeIndex: number): DatasetRow =>
       ? `${firstTestOrigin.originDate}T09:00:00.001Z`
       : innerLateFinalizedSentinel
         ? `${firstInnerValidationOrigin.originDate}T09:00:00.001Z`
-      : rowTimestamp(lastFutureDate, '10'),
+      : rowTimestamp(lastFutureDate, overlapDate ? '08' : '11'),
     labelSourceRunCompletedAt: lateSourceSentinel
       ? `${firstTestOrigin.originDate}T09:00:00.001Z`
       : innerLateSourceSentinel
         ? `${firstInnerValidationOrigin.originDate}T09:00:00.001Z`
-      : rowTimestamp(lastFutureDate, '11'),
+      : rowTimestamp(lastFutureDate, overlapDate ? '07' : '10'),
     yBinary: labelSignal > 0,
     gLogRatio: labelSignal,
-    pastDates: getKoreanTradingDateWindow({ baseDate: origin.originDate, startOffset: -19, endOffset: 0 }),
-    futureDates: overlapSentinel
-      ? [firstTestOrigin.originDate]
-      : innerOverlapSentinel
-        ? [firstInnerValidationOrigin.originDate]
-        : futureDates,
+    pastDates: getKoreanTradingDateWindow({ baseDate: origin.originDate, startOffset: -4, endOffset: 0 }),
+    futureDates,
   }
 }
 
@@ -227,9 +228,13 @@ const canonicalDatasetRow = (row: DatasetRow) => ({
 
 const sortedUnique = (values: readonly string[]): string[] => [...new Set(values)].sort(compareUtf8Bytes)
 
-export const buildScientificM1Fixture = (driver: FixtureDriver = 'known_signal') => {
-  const rows = ORIGINS.flatMap((_origin, originIndex) => (
-    THEME_SIGNALS.map((_signal, themeIndex) => buildDatasetRow(originIndex, themeIndex))
+export const buildScientificM1Fixture = (
+  driver: FixtureDriver = 'known_signal',
+  scheduled: StudyOrigin[] = ORIGINS,
+  asOfCutoff = '2026-01-31T23:59:59.999Z',
+) => {
+  const rows = scheduled.flatMap((_origin, originIndex) => (
+    THEME_SIGNALS.map((_signal, themeIndex) => buildDatasetRow(originIndex, themeIndex, scheduled))
   ))
   const manifest: LoadedDataset['manifest'] = {
     manifest_version: DATASET_MANIFEST_VERSION,
@@ -240,7 +245,7 @@ export const buildScientificM1Fixture = (driver: FixtureDriver = 'known_signal')
     feature_contract_version: FEATURE_CONTRACT_VERSION,
     feature_contract_sha256: FEATURE_CONTRACT_SHA256,
     horizon_days: CONFIRMATORY_HORIZON_DAYS,
-    as_of_cutoff: '2026-01-31T23:59:59.999Z',
+    as_of_cutoff: asOfCutoff,
     query_contract: CONFIRMATORY_QUERY_CONTRACT,
     row_count: rows.length,
     unique_key_count: rows.length,
@@ -259,9 +264,9 @@ export const buildScientificM1Fixture = (driver: FixtureDriver = 'known_signal')
   return {
     cycleId: CYCLE_ID,
     dataset,
-    origins: ORIGINS,
-    featureInputs: ORIGINS.flatMap((_origin, originIndex) => (
-      THEME_SIGNALS.map((_signal, themeIndex) => buildFeatureInput(driver, originIndex, themeIndex))
+    origins: scheduled,
+    featureInputs: scheduled.flatMap((_origin, originIndex) => (
+      THEME_SIGNALS.map((_signal, themeIndex) => buildFeatureInput(driver, originIndex, themeIndex, scheduled))
     )),
   }
 }

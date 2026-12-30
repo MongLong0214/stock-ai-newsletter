@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import * as sharedUtils from '../shared/utils'
 import { canonicalJsonV1 } from '@/lib/tli/canonical-json'
 import { getKoreanTradingDatesBetween } from '@/lib/tli/trading-calendar'
 import { collectForecastInterestRuns, collectNaverDatalab } from '../collectors/naver-datalab'
@@ -167,6 +168,28 @@ describe('DataLab collector → immutable snapshot 배선', () => {
     expect(observations).toHaveLength(0)
   })
 
+  it('separates sparse, empty, stale and skipped themes from HTTP/persistence success', async () => {
+    vi.spyOn(sharedUtils, 'sleep').mockResolvedValue(undefined)
+    const themes = ['full', 'gap', 'stale', 'empty', 'no-keyword'].map((name, i) => ({
+      id: THEME_A.slice(0, -1) + i, name, naverKeywords: i === 4 ? [] : [name],
+    }))
+    const { transport, calls } = makeTransport()
+    const report = await collectForecastInterestRuns(themes, BASE_DATE, {
+      transport,
+      callDatalab: async ({ keywordGroups }) => {
+        const { groupName, keywords } = keywordGroups.at(-1)!
+        const dates = groupName === 'empty' ? [] : window.tradingDates.filter((_, i) =>
+          (groupName !== 'gap' || i !== 2) && (groupName !== 'stale' || i !== 19))
+        return { results: [{ title: groupName, keywords: [...keywords],
+          data: dates.map((period, i) => ({ period, ratio: 0.01 + i / 100 })) }] }
+      },
+    })
+    expect(report).toEqual({ requested: 4, succeeded: 4, failed: 0, persistenceFailed: 0,
+      forecastCoverage: { fullWindow: 1, sparse: 1, stale: 1, empty: 1, skippedKeywords: 1, roundedFlatButMoving: 1 },
+    })
+    expect(calls.map(call => parse(call).observations.length)).toEqual([20, 19, 19, 0])
+  })
+
   it('forecast interest run은 테마 dedicated single-group run이고 keyword_group_hash가 테마 hash와 같다', async () => {
     vi.stubGlobal('fetch', mockFetchJson({
       results: [{ title: 'A', keywords: ['a'], data: datalabPoints(window.tradingDates) }],
@@ -179,7 +202,9 @@ describe('DataLab collector → immutable snapshot 배선', () => {
       { transport, reserveAttempt },
     )
 
-    expect(report).toEqual({ requested: 1, succeeded: 1, failed: 0, persistenceFailed: 0 })
+    expect(report).toEqual({ requested: 1, succeeded: 1, failed: 0, persistenceFailed: 0,
+      forecastCoverage: { fullWindow: 1, sparse: 0, stale: 0, empty: 0, skippedKeywords: 0, roundedFlatButMoving: 0 },
+    })
     const { run, observations } = parse(calls[0])
     expect(run.keyword_group_hash).toBe(
       keywordGroupSha256(resolveThemeKeywordGroup({ name: 'A', naverKeywords: ['a'] })),

@@ -163,7 +163,7 @@ describe('comparison v4 reader', () => {
     expect(filterAnalogRowsWithCurveData(rows, new Set())).toEqual([])
   })
 
-  it('keeps active peer analog rows observational when the candidate episode is still active', () => {
+  it('rejects active peers even when a stale summary has a final stage and peak', () => {
     const rows = buildCompletedAnalogComparisonRows({
       currentDay: 41,
       candidates: [
@@ -205,14 +205,7 @@ describe('comparison v4 reader', () => {
       ]),
     })
 
-    expect(rows).toEqual([
-      expect.objectContaining({
-        candidate_theme_id: 'past-1',
-        past_final_stage: null,
-        past_decline_days: null,
-        confidenceTier: 'medium',
-      }),
-    ])
+    expect(rows).toEqual([])
   })
 
   it('attaches level4 serving metadata to mapped candidates when a certification artifact is provided', () => {

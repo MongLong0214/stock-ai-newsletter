@@ -73,7 +73,7 @@ const calculateDrawdown = (values: number[] | null): number | null => {
   return (maximum - latestValue) / maximum
 }
 
-const calculateInterestSlots = (
+export const calculateInterestSlots = (
   rawValues: readonly (number | null)[],
 ): readonly FormulaSlot[] => {
   const lastTwenty = readFiniteWindow(rawValues, 0, 20)

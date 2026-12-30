@@ -1,7 +1,7 @@
 import { canonicalJsonV1Sha256 } from '../../../lib/tli/canonical-json-v1'
 import {
   computeSplitOriginsSha256,
-  INITIAL_TRAIN_ORIGIN_COUNT,
+  studyWalkForwardSchedule,
   MIN_CLEAN_ORIGIN_COUNT,
   MIN_OOS_TEST_ORIGIN_COUNT,
 } from '../../../lib/tli/eval/walk-forward'
@@ -80,7 +80,15 @@ const scientificBaselineGatePayloadSchema = z.object({
   if (input.studyOriginScheduleSha256 !== expectedScheduleSha256) {
     context.addIssue({ code: 'custom', path: ['studyOriginScheduleSha256'], message: 'study origin schedule hash mismatch' })
   }
-  if (input.outerFoldCount !== input.studyOrigins.length - INITIAL_TRAIN_ORIGIN_COUNT) {
+  let schedule: ReturnType<typeof studyWalkForwardSchedule>
+  try {
+    schedule = studyWalkForwardSchedule(input.studyOrigins)
+  } catch {
+    context.addIssue({ code: 'custom', path: ['studyOrigins'], message: 'invalid initial train block' })
+    return
+  }
+  const { kind, initialTrainOriginCount } = schedule
+  if (input.outerFoldCount !== input.studyOrigins.length - initialTrainOriginCount) {
     context.addIssue({ code: 'custom', path: ['outerFoldCount'], message: 'outer fold count does not match study schedule' })
   }
   if (outerFolds.length !== input.outerFoldCount) {
@@ -90,7 +98,7 @@ const scientificBaselineGatePayloadSchema = z.object({
     context.addIssue({ code: 'custom', path: ['primaryArtifacts'], message: 'exactly one prospective artifact is required' })
   }
 
-  const expectedFoldIds = new Set(input.studyOrigins.slice(INITIAL_TRAIN_ORIGIN_COUNT)
+  const expectedFoldIds = new Set(input.studyOrigins.slice(initialTrainOriginCount)
     .map((_origin, index) => `outer-${(index + 1).toString().padStart(2, '0')}`))
   const actualFoldIds = new Set(outerFolds.map((artifact) => artifact.foldId))
   if (actualFoldIds.size !== outerFolds.length || [...expectedFoldIds].some((foldId) => !actualFoldIds.has(foldId))) {
@@ -146,8 +154,8 @@ const scientificBaselineGatePayloadSchema = z.object({
 
     if (envelope.scope === 'outer_fold') {
       const sequence = foldSequence(envelope.foldId)
-      const expectedTestOrigin = input.studyOrigins[INITIAL_TRAIN_ORIGIN_COUNT + sequence - 1]
-      const candidateTrainOrigins = input.studyOrigins.slice(0, INITIAL_TRAIN_ORIGIN_COUNT + sequence - 1)
+      const expectedTestOrigin = input.studyOrigins[initialTrainOriginCount + sequence - 1]
+      const candidateTrainOrigins = input.studyOrigins.slice(0, initialTrainOriginCount + sequence - 1)
       if (envelope.testOrigin !== expectedTestOrigin) {
         context.addIssue({ code: 'custom', path: ['primaryArtifacts', index, 'testOrigin'], message: 'test origin does not match study schedule' })
       }
@@ -190,9 +198,9 @@ const scientificBaselineGatePayloadSchema = z.object({
 
   const orderedOuterFolds = [...outerFolds].sort((left, right) => foldSequence(left.foldId) - foldSequence(right.foldId))
   const expectedWalkForwardSha256 = computeSplitOriginsSha256({
-    kind: 'study-walk-forward-split-v1',
+    kind,
     originCount: input.studyOrigins.length,
-    initialTrainOriginCount: INITIAL_TRAIN_ORIGIN_COUNT,
+    initialTrainOriginCount,
     folds: orderedOuterFolds.map((envelope) => ({
       sequence: foldSequence(envelope.foldId),
       testOrigin: envelope.testOrigin,

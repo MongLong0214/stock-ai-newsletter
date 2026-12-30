@@ -1,4 +1,5 @@
 import { canonicalJsonV1Sha256, type CanonicalJsonValue } from '@/lib/tli/canonical-json-v1'
+import { isCalendarDay } from '@/lib/tli/date-utils'
 import { addKoreanTradingDays } from '@/lib/tli/trading-calendar'
 import type {
   DateRange,
@@ -12,7 +13,7 @@ import type {
   WalkForwardFold,
 } from './types'
 
-/** Origins reserved as the initial train block; testing starts at the 14th origin. */
+/** Minimum distinct training origins required by the inner split. */
 export const INITIAL_TRAIN_ORIGIN_COUNT = 13
 /** A candidate may not start below this many clean origins for one study contract. */
 export const MIN_CLEAN_ORIGIN_COUNT = 26
@@ -21,10 +22,6 @@ export const MIN_OOS_TEST_ORIGIN_COUNT = 13
 export const MAX_INNER_FOLD_COUNT = 8
 export const INNER_TRAIN_ORIGIN_RESERVE = 8
 export const MIN_INNER_FOLD_COUNT = 5
-
-const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
-
-const isIsoDate = (value: string): boolean => ISO_DATE_PATTERN.test(value)
 
 const dateRange = <T extends EvalObservation>(rows: readonly T[]): DateRange | null => {
   if (rows.length === 0) return null
@@ -101,9 +98,9 @@ export function createWalkForwardFolds<T extends EvalObservation>(
  * rather than trusted, because an unverifiable row cannot be proven leak-free.
  */
 export function isTrainRowAvailable(row: StudyEvalRow, testOrigin: StudyOrigin): boolean {
-  if (!isIsoDate(testOrigin.originDate)) return false
+  if (!isCalendarDay(testOrigin.originDate)) return false
   if (row.futureDates.length === 0) return false
-  if (!row.futureDates.every(isIsoDate)) return false
+  if (!row.futureDates.every(isCalendarDay)) return false
 
   const maxFutureDate = row.futureDates.reduce((max, date) => (date > max ? date : max), row.futureDates[0])
   if (maxFutureDate >= testOrigin.originDate) return false
@@ -127,7 +124,7 @@ export function computeSplitOriginsSha256(split: CanonicalJsonValue): string {
 
 const sortedUniqueOrigins = (origins: readonly string[], context: string): string[] => {
   for (const origin of origins) {
-    if (!isIsoDate(origin)) throw new Error(`${context}: origin "${origin}" is not an ISO date`)
+    if (!isCalendarDay(origin)) throw new Error(`${context}: origin "${origin}" is not an ISO date`)
   }
   const sorted = [...origins].sort()
   for (let index = 1; index < sorted.length; index++) {
@@ -178,11 +175,29 @@ export function createInnerOofSplit(origins: readonly string[]): InnerOofSplit {
 }
 
 /**
- * One-origin expanding outer folds over a single study contract's clean eligible weekly origins:
- * the first 13 origins are the initial train block and every origin from the 14th on becomes a
- * one-origin test fold trained only on strictly earlier origins. Theme rows of one origin are never
- * split across train and test because assignment happens at origin granularity.
+ * Calendar amendment for the retrospective T+5 study. Determine the prefix before
+ * looking at any rows. A test on the 13th origin's T+5 would always leave N<=12
+ * after strict purging (K<=4). Keep intervening origins in the training pool.
+ * Never replace a later failed fold or skip a test because of labels/coverage.
+ * Schedules without overlap retain their original v1 split digest.
  */
+export function studyWalkForwardSchedule(sortedDates: readonly string[]) {
+  const anchor = sortedDates[INITIAL_TRAIN_ORIGIN_COUNT - 1]
+  if (!anchor || !isCalendarDay(anchor)) throw new Error('study-walk-forward: invalid initial train block')
+  const lastTargetDate = addKoreanTradingDays(anchor, 5)
+  let initialTrainOriginCount = INITIAL_TRAIN_ORIGIN_COUNT
+  while (initialTrainOriginCount < sortedDates.length && sortedDates[initialTrainOriginCount] <= lastTargetDate) {
+    initialTrainOriginCount++
+  }
+  return {
+    initialTrainOriginCount,
+    kind: initialTrainOriginCount === INITIAL_TRAIN_ORIGIN_COUNT
+      ? 'study-walk-forward-split-v1' as const
+      : 'study-walk-forward-split-v2-calendar-t5' as const,
+  }
+}
+
+/** One test origin at a time. All theme rows for an origin stay on the same side. */
 export function createStudyWalkForwardFolds<T extends StudyEvalRow>(input: {
   readonly origins: readonly StudyOrigin[]
   readonly rows: readonly T[]
@@ -210,8 +225,9 @@ export function createStudyWalkForwardFolds<T extends StudyEvalRow>(input: {
     left.baseDate === right.baseDate ? left.id.localeCompare(right.id) : left.baseDate.localeCompare(right.baseDate)
   ))
 
+  const { initialTrainOriginCount, kind } = studyWalkForwardSchedule(originDates)
   const folds: StudyWalkForwardFold<T>[] = []
-  for (let index = INITIAL_TRAIN_ORIGIN_COUNT; index < originDates.length; index++) {
+  for (let index = initialTrainOriginCount; index < originDates.length; index++) {
     const testOriginDate = originDates[index]
     const testOrigin = originByDate.get(testOriginDate)
     if (!testOrigin) throw new Error(`study-walk-forward: missing origin "${testOriginDate}"`)
@@ -249,13 +265,13 @@ export function createStudyWalkForwardFolds<T extends StudyEvalRow>(input: {
 
   return {
     originCount: originDates.length,
-    initialTrainOriginCount: INITIAL_TRAIN_ORIGIN_COUNT,
+    initialTrainOriginCount,
     testOriginCount: folds.length,
     folds,
     splitOriginsSha256: computeSplitOriginsSha256({
-      kind: 'study-walk-forward-split-v1',
+      kind,
       originCount: originDates.length,
-      initialTrainOriginCount: INITIAL_TRAIN_ORIGIN_COUNT,
+      initialTrainOriginCount,
       folds: folds.map((fold) => ({
         sequence: fold.sequence,
         testOrigin: fold.testOrigin.originDate,

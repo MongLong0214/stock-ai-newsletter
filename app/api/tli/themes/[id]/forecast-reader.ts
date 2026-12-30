@@ -16,6 +16,7 @@ import {
 import { shouldAbstain } from '@/lib/tli/forecast/evidence-quality'
 import { computeSurvivalHead } from '@/lib/tli/forecast/survival'
 import type { ThemeForecastControl } from '@/lib/tli/types/api'
+import { loadAlignedAnalogs, type AnalogCandidateServingRow, type AnalogEvidenceServingRow } from './aligned-analog-reader'
 import type { ComparisonRow } from './build-comparisons'
 import {
   loadRollbackTarget,
@@ -26,49 +27,12 @@ import type { Stage } from '@/lib/tli/types/db'
 
 export type ForecastReaderResult = ThemeForecastControl
 
-interface QuerySnapshotServingRow {
-  id: string
-  days_since_episode_start: number
-  reconstruction_status: 'success' | 'partial' | 'failed'
-}
-
-interface AnalogCandidateServingRow {
-  id: string
-  candidate_theme_id: string
-  candidate_episode_id: string
-  similarity_score: number
-  feature_sim: number | null
-  curve_sim: number | null
-  keyword_sim: number | null
-  rank: number
-}
-
-interface AnalogEvidenceServingRow {
-  candidate_id: string
-  candidate_episode_id: string
-  analog_future_path_summary: {
-    peak_day: number
-    total_days: number
-    final_stage: string
-    post_peak_drawdown: number | null
-  }
-  retrieval_reason: string
-  mismatch_summary: string | null
-  evidence_quality: 'high' | 'medium' | 'low'
-  evidence_quality_score: number
-  analog_support_count: number
-  candidate_concentration_gini: number
-  top1_analog_weight: number
-}
-
 export interface ServedForecastBundle {
   control: ForecastReaderResult
   forecast: ForecastPayload | null
   analogEvidence: AnalogEvidencePayload | null
   comparisonRows: ComparisonRow[]
 }
-
-const SERVING_ANALOG_LIMIT = 5
 
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value)
@@ -130,56 +94,6 @@ async function loadLatestControlState(): Promise<ControlPlaneState | null> {
 
   if (error || !data) return null
   return mapControlState(data)
-}
-
-async function loadLatestSnapshot(themeId: string): Promise<QuerySnapshotServingRow | null> {
-  const supabase = getServerSupabaseClient()
-  const { data, error } = await supabase
-    .from('query_snapshot_v1')
-    .select('id, days_since_episode_start, reconstruction_status')
-    .eq('theme_id', themeId)
-    .neq('reconstruction_status', 'failed')
-    .order('snapshot_date', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-
-  if (error || !data) return null
-  return data as QuerySnapshotServingRow
-}
-
-async function loadAnalogArtifacts(snapshotId: string): Promise<{
-  candidates: AnalogCandidateServingRow[]
-  evidenceByCandidateId: Map<string, AnalogEvidenceServingRow>
-}> {
-  const supabase = getServerSupabaseClient()
-  const { data: candidates, error: candidateError } = await supabase
-    .from('analog_candidates_v1')
-    .select('id, candidate_theme_id, candidate_episode_id, similarity_score, feature_sim, curve_sim, keyword_sim, rank')
-    .eq('query_snapshot_id', snapshotId)
-    .order('rank', { ascending: true })
-    .limit(SERVING_ANALOG_LIMIT)
-
-  if (candidateError || !candidates?.length) {
-    return { candidates: [], evidenceByCandidateId: new Map() }
-  }
-
-  const candidateIds = candidates.map((candidate) => candidate.id)
-  const { data: evidenceRows, error: evidenceError } = await supabase
-    .from('analog_evidence_v1')
-    .select('candidate_id, candidate_episode_id, analog_future_path_summary, retrieval_reason, mismatch_summary, evidence_quality, evidence_quality_score, analog_support_count, candidate_concentration_gini, top1_analog_weight')
-    .eq('query_snapshot_id', snapshotId)
-    .in('candidate_id', candidateIds)
-
-  if (evidenceError || !evidenceRows?.length) {
-    return { candidates: candidates as AnalogCandidateServingRow[], evidenceByCandidateId: new Map() }
-  }
-
-  return {
-    candidates: candidates as AnalogCandidateServingRow[],
-    evidenceByCandidateId: new Map(
-      evidenceRows.map((row) => [row.candidate_id, row as AnalogEvidenceServingRow]),
-    ),
-  }
 }
 
 function buildServedComparisons(input: {
@@ -325,26 +239,16 @@ export async function loadServedForecastBundle(themeId: string): Promise<ServedF
     }
   }
 
-  const snapshot = await loadLatestSnapshot(themeId)
-  if (!snapshot) {
+  const result = await loadAlignedAnalogs(themeId)
+  if (!result.data) {
     return {
-      control: { ...control, serving: false, version: null, reason: 'snapshot_missing' },
+      control: { ...control, serving: false, version: null, reason: result.reason ?? 'analog_artifacts_incomplete' },
       forecast: null,
       analogEvidence: null,
       comparisonRows: [],
     }
   }
-
-  const { candidates, evidenceByCandidateId } = await loadAnalogArtifacts(snapshot.id)
-  if (candidates.length === 0 || evidenceByCandidateId.size === 0) {
-    return {
-      control: { ...control, serving: false, version: null, reason: 'analog_artifacts_missing' },
-      forecast: null,
-      analogEvidence: null,
-      comparisonRows: [],
-    }
-  }
-
+  const { snapshot, candidates, evidenceByCandidateId } = result.data
   const comparisonRows = buildServedComparisons({
     currentDay: snapshot.days_since_episode_start,
     candidates,

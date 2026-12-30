@@ -341,6 +341,7 @@ describe('same-day DataLab run reuse', () => {
       succeeded: 0,
       failed: 0,
       persistenceFailed: 0,
+      forecastCoverage: { fullWindow: 1, sparse: 0, stale: 0, empty: 0, skippedKeywords: 0, roundedFlatButMoving: 0 },
     })
     expect(api).not.toHaveBeenCalled()
     expect(transport).not.toHaveBeenCalled()

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { RetrievalCandidate } from '@/lib/tli/analog/baselines'
 import {
   aggregateRetrievalCandidates,
+  buildCorpusEpisodeObservation,
   buildMismatchSummary,
   buildRetrievalReason,
   computeKeywordSimilarity,
@@ -53,6 +54,14 @@ describe('aggregateRetrievalCandidates', () => {
     expect(aggregated[0].candidateEpisodeId).toBe('ep-1')
     expect(aggregated[0].retrievalSurface).toBe('dtw_baseline')
     expect(aggregated[0].curveSim).toBe(0.82)
+    expect(aggregated[0].featureSim).toBeNull()
+    expect(aggregated[0].regimeMatch).toBe(false)
+    const tied = candidates.map(c => ({ ...c, similarityScore: 0.6 }))
+    const invalid = { ...candidates[1], episodeId: 'invalid', similarityScore: Number.NaN }
+    const stable = aggregateRetrievalCandidates({ candidates: [invalid, ...tied] })
+    expect(stable).toHaveLength(2)
+    expect(stable).toEqual(aggregateRetrievalCandidates({ candidates: tied.reverse() }))
+    expect(new Set(stable.map(c => c.candidateThemeId)).size).toBe(2)
   })
 })
 
@@ -80,24 +89,52 @@ describe('selectCandidateEpisodeCorpus', () => {
     episode_end: null,
   }
 
-  it('prefers completed episodes once they exist', () => {
-    const result = selectCandidateEpisodeCorpus({
-      completedEpisodes: [completedEpisode],
-      allEpisodes: [completedEpisode, activeEpisode],
-      currentThemeId: 'theme-query',
-    })
-
-    expect(result).toEqual([completedEpisode])
+  const label = {
+    episode_id: completedEpisode.id, theme_id: completedEpisode.theme_id,
+    source_data_cutoff: '2026-02-01', is_completed: true, peak_date: '2026-01-15',
+  }
+  const select = (episode: typeof completedEpisode | typeof activeEpisode, row: typeof label | null = label,
+    cutoff = '2026-02-02') => selectCandidateEpisodeCorpus({
+    completedEpisodes: [episode], labelsByEpisodeId: new Map(row ? [[episode.id, row]] : []),
+    currentThemeId: 'theme-query', cutoff,
   })
 
-  it('falls back to all episodes when no completed episodes exist', () => {
-    const result = selectCandidateEpisodeCorpus({
-      completedEpisodes: [],
-      allEpisodes: [completedEpisode, activeEpisode],
-      currentThemeId: 'theme-query',
-    })
+  it('requires a finished episode with its own complete label strictly before the query cutoff', () => {
+    expect(select(completedEpisode)).toEqual([completedEpisode])
+    expect(select(completedEpisode, label, '2026-02-01')).toEqual([])
+    expect(select(completedEpisode, label, '2026-01-20')).toEqual([])
+    expect(select(completedEpisode, null)).toEqual([])
+    expect(select(activeEpisode)).toEqual([])
+    expect(select({ ...completedEpisode, theme_id: 'theme-query' })).toEqual([])
+    expect(select({ ...completedEpisode, primary_peak_date: '2026-02-22' })).toEqual([])
+    for (const invalid of [
+      { ...label, is_completed: false }, { ...label, source_data_cutoff: '2026-02-02' },
+      { ...label, source_data_cutoff: '2026-01-20' }, { ...label, theme_id: 'other' },
+      { ...label, episode_id: 'other' }, { ...label, peak_date: '2026-02-10' },
+    ]) expect(select(completedEpisode, invalid)).toEqual([])
+  })
 
-    expect(result).toHaveLength(2)
+  it('does not invent a stage or an informative curve when a prefix has no evidence', () => {
+    const theme = completedEpisode.theme_id
+    const rows = ['2026-01-02', '2026-01-05', '2026-01-06'].map((time, i) =>
+      ({ time, normalized: 5 + i, theme_id: theme }))
+    const observe = (interest = rows, scoreDate = '2026-01-06') => buildCorpusEpisodeObservation({
+      queryDay: 10, episode: completedEpisode,
+      interestRows: new Map([[theme, interest]]), keywordRows: new Map(), newsRows: new Map(),
+      scoreRows: new Map([[theme, [{ theme_id: theme, calculated_at: scoreDate, score: 20, stage: 'Growth' }]]]),
+      keywordSupportCounts: new Map(),
+    })
+    expect(observe(rows, '2026-01-20')).toBeNull()
+    expect(observe(rows.slice(0, 1))).toBeNull()
+    expect(observe([rows[0], rows[0], rows[2]])).toBeNull()
+    expect(observe(rows.map(row => ({ ...row, normalized: 0 })))).toBeNull()
+    expect(observe()).toMatchObject({ stage: 'Growth', episodeEnd: '2026-02-01' })
+  })
+
+  it('never substitutes active themes when no completed episodes exist', () => {
+    expect(selectCandidateEpisodeCorpus({
+      completedEpisodes: [], labelsByEpisodeId: new Map(), currentThemeId: 'theme-query', cutoff: '2026-02-02',
+    })).toEqual([])
   })
 })
 

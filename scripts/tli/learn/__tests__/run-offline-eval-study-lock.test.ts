@@ -7,7 +7,8 @@ import { computeStudyOriginScheduleSha256 } from '../offline-eval-study-lock'
 
 const STUDY_ID = 'cli-study-todo-10'
 const STUDY_SHA256 = 'a'.repeat(64)
-const weeklyOrigin = (index: number) => new Date(Date.UTC(2026, 0, 5 + index * 7)).toISOString().slice(0, 10)
+// Keep v1 non-overlap coverage. Real weekly T+5 overlap is tested in scientific-weekly-availability.
+const weeklyOrigin = (index: number) => new Date(Date.UTC(2026, 0, 5 + index * 7 + (index >= 13 ? 7 : 0))).toISOString().slice(0, 10)
 const origins = Array.from({ length: 26 }, (_unused, index) => ({
   originDate: weeklyOrigin(index),
   forecastCutoff: `${weeklyOrigin(index)}T09:00:00.000Z`,

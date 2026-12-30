@@ -27,11 +27,17 @@ const makeControlState = (overrides: Partial<ControlPlaneState> = {}): ControlPl
 })
 
 describe('TCAR-018: readServingVersion', () => {
+  it.each([null, '', '  '])('refuses an absent ship verdict %j despite ready flags', (shipVerdictArtifactId) => {
+    const state = makeControlState({ servingStatus: 'production', cutoverReady: true, shipVerdictArtifactId })
+    expect(readServingVersion(state)).toMatchObject({ serving: false, version: null, reason: 'missing_ship_verdict' })
+  })
+
   it('returns production version when serving and cutover ready', () => {
     const state = makeControlState({
       servingStatus: 'production',
       cutoverReady: true,
       failClosedVerified: true,
+      shipVerdictArtifactId: 'approved-1',
     })
 
     const result = readServingVersion(state)
