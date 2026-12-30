@@ -6,7 +6,7 @@
 
 import type { EvidenceQuality, PolicyVersionSet } from '@/lib/tli/analog/types'
 import type { Stage } from '@/lib/tli/types/db'
-import { ABSTENTION_THRESHOLDS } from '@/lib/tli/forecast/types'
+import { computeEvidenceQuality } from '@/lib/tli/forecast/evidence-quality'
 
 export interface EvidenceInput {
   querySnapshotId: string
@@ -43,37 +43,7 @@ interface EvidenceOutput {
   policy_versions: PolicyVersionSet
 }
 
-export const computeEvidenceQuality = (input: {
-  analogSupportCount: number
-  candidateConcentrationGini: number
-  top1AnalogWeight: number
-}): { quality: EvidenceQuality; score: number } => {
-  const thresholds = ABSTENTION_THRESHOLDS
-
-  const supportOk = input.analogSupportCount >= thresholds.minAnalogSupport
-  const giniOk = input.candidateConcentrationGini <= thresholds.maxCandidateConcentrationGini
-  const weightOk = input.top1AnalogWeight <= thresholds.maxTop1AnalogWeight
-  const passCount = [supportOk, giniOk, weightOk].filter(Boolean).length
-
-  const supportScore = Math.min(1, input.analogSupportCount / (thresholds.minAnalogSupport * 2))
-  const giniScore = Math.max(0, 1 - input.candidateConcentrationGini)
-  const weightScore = Math.max(0, 1 - input.top1AnalogWeight)
-  const compositeScore = (supportScore * 0.4 + giniScore * 0.3 + weightScore * 0.3)
-
-  let quality: EvidenceQuality
-  if (passCount === 3) {
-    quality = 'high'
-  } else if (passCount >= 2) {
-    quality = 'medium'
-  } else {
-    quality = 'low'
-  }
-
-  return {
-    quality,
-    score: Number.isFinite(compositeScore) ? Math.round(compositeScore * 100) / 100 : 0,
-  }
-}
+export { computeEvidenceQuality }
 
 export const buildAnalogEvidence = (input: EvidenceInput): EvidenceOutput => {
   const { quality, score } = computeEvidenceQuality({

@@ -19,8 +19,8 @@ function fixture(): Parameters<typeof validateAlignedAnalogs> {
     query_snapshot_id: snapshot.id, query_theme_id: snapshot.theme_id, candidate_id: c.id,
     candidate_episode_id: c.candidate_episode_id, retrieval_reason: 'test', mismatch_summary: null,
     analog_future_path_summary: { peak_day: 5, total_days: 24, final_stage: 'Decline', post_peak_drawdown: 0.3 },
-    analog_support_count: 5, candidate_concentration_gini: 0.03, top1_analog_weight: 0.22,
-    evidence_quality: 'high', evidence_quality_score: 0.9,
+    analog_support_count: 5, candidate_concentration_gini: 0.021, top1_analog_weight: 0.8 / 3.8,
+    evidence_quality: 'high', evidence_quality_score: 0.73,
   })), candidates.map(c => ({
     id: c.candidate_episode_id, theme_id: c.candidate_theme_id, is_active: false, episode_end: '2026-12-04',
     episode_start: '2026-11-10', primary_peak_date: '2026-11-15',
@@ -37,6 +37,12 @@ describe('shared forecast and historical comparison boundary', () => {
     const result = validateAlignedAnalogs(...fixture())
     expect(result?.candidates).toHaveLength(5)
     expect(result?.evidenceByCandidateId.size).toBe(5)
+  })
+
+  it('keeps zero observed drawdown distinct from an unobserved value', () => {
+    const rows = fixture()
+    rows[2][0].analog_future_path_summary.post_peak_drawdown = 0
+    expect(validateAlignedAnalogs(...rows)).not.toBeNull()
   })
 
   const cases: [string, (rows: ReturnType<typeof fixture>) => void][] = [
@@ -64,7 +70,19 @@ describe('shared forecast and historical comparison boundary', () => {
     ['duplicate episode', ([,,, e]) => { e.push(e[0]) }],
     ['unapproved label', ([,,,, l]) => { l[2].is_promotion_eligible = false }],
     ['insufficient support', ([,, r]) => { r[3].analog_support_count = 4 }],
+    ['overstated support', ([,, r]) => { r[3].analog_support_count = 12 }],
+    ['inconsistent Gini', ([,, r]) => { r[2].candidate_concentration_gini = 0.1 }],
+    ['stale weight', ([,, r]) => { r[1].top1_analog_weight = 0.32 }],
+    ['stale quality', ([,, r]) => { r[0].evidence_quality_score = 0.95 }],
     ['impossible peak', ([,, r]) => { r[4].analog_future_path_summary.peak_day = 25 }],
+    ['peak offset contradicts dates', ([,, r]) => { r[1].analog_future_path_summary.peak_day++ }],
+    ['length contradicts dates', ([,, r]) => { r[4].analog_future_path_summary.total_days++ }],
+    ['negative drawdown', ([,, r]) => { r[2].analog_future_path_summary.post_peak_drawdown = -0.1 }],
+    ['nonfinite drawdown', ([,, r]) => { r[2].analog_future_path_summary.post_peak_drawdown = NaN }],
+    ['missing drawdown', ([,, r]) => { r[2].analog_future_path_summary.post_peak_drawdown = null }],
+    ['impossible drawdown', ([,, r]) => { r[3].analog_future_path_summary.post_peak_drawdown = 1.1 }],
+    ['past shorter than the query', ([q]) => { q.days_since_episode_start = 25 }],
+    ['invalid query day', ([q]) => { q.days_since_episode_start = -1 }],
     ['nonfinite weight', ([, c]) => { c[2].similarity_score = NaN }],
     ['dominant weight despite reported balance', ([, c]) => { c.slice(1).forEach(row => { row.similarity_score = 0.1 }) }],
   ]

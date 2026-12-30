@@ -38,6 +38,16 @@ const makeAbstentionInput = (overrides: Partial<AbstentionInput> = {}): Abstenti
 // --- TCAR-016: ECE computation ---
 
 describe('TCAR-016: computeECE', () => {
+  it.each([
+    { predictedProb: 0.2, actualOutcome: 0.2, count: NaN },
+    { predictedProb: 0.2, actualOutcome: 0.2, count: -1 },
+    { predictedProb: 0.2, actualOutcome: 0.2, count: 1.5 },
+    { predictedProb: 1.2, actualOutcome: 1.2, count: 15 },
+  ])('does not reward invalid calibration inputs %j', badBin => {
+    const ok = { predictedProb: 0.2, actualOutcome: 0.2, count: 300 }
+    expect(computeECE([ok, badBin]).ece).toBe(1)
+  })
+
   it('returns 0 for perfectly calibrated bins', () => {
     const bins: CalibrationBin[] = [
       { predictedProb: 0.2, actualOutcome: 0.2, count: 100 },
@@ -212,6 +222,14 @@ describe('TCAR-016: computeEvidenceQualityScore', () => {
 // --- TCAR-016: abstention ---
 
 describe('TCAR-016: shouldAbstain', () => {
+  it.each([
+    { analogSupportCount: Infinity }, { analogSupportCount: 8.25 },
+    { candidateConcentrationGini: -0.25 }, { top1AnalogWeight: -1 },
+  ])('rejects unknown support or invalid concentration %j', invalid => {
+    expect(shouldAbstain(makeAbstentionInput(invalid)).abstain).toBe(true)
+    expect(computeEvidenceQualityScore(makeEvidenceInput(invalid))).toBe(0)
+  })
+
   it('does not abstain when all thresholds are met', () => {
     const input = makeAbstentionInput({
       analogSupportCount: 10,

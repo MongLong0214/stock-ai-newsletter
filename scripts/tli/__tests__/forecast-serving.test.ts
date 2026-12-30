@@ -4,15 +4,19 @@
  * TDD RED phase — tests for serving reader, ship verdict writer, fail-closed policy.
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   readServingVersion,
+  persistShipVerdictToControl,
   resolveShipVerdictCutoverReady,
   writeShipVerdictToControl,
   isServingAllowed,
   loadRollbackTarget,
   type ControlPlaneState,
 } from '@/scripts/tli/comparison/forecast-serving'
+
+const database = vi.hoisted(() => ({ from: vi.fn() }))
+vi.mock('@/lib/supabase/server-client', () => ({ getServerSupabaseClient: () => database }))
 
 // --- Test helpers ---
 
@@ -30,6 +34,17 @@ describe('TCAR-018: readServingVersion', () => {
   it.each([null, '', '  '])('refuses an absent ship verdict %j despite ready flags', (shipVerdictArtifactId) => {
     const state = makeControlState({ servingStatus: 'production', cutoverReady: true, shipVerdictArtifactId })
     expect(readServingVersion(state)).toMatchObject({ serving: false, version: null, reason: 'missing_ship_verdict' })
+  })
+
+  it.each([
+    { productionVersion: '' }, { productionVersion: '  ' }, { rollbackTargetVersion: '2.0' },
+    { rollbackTargetVersion: ' 2.0 ' }, { failClosedVerified: 'false' as unknown as boolean },
+  ])('rejects inconsistent production state %j', invalid => {
+    const state = makeControlState({
+      servingStatus: 'production', cutoverReady: true, shipVerdictArtifactId: 'approved-1', ...invalid,
+    })
+    expect(readServingVersion(state)).toMatchObject({ serving: false, version: null })
+    if ('rollbackTargetVersion' in invalid) expect(loadRollbackTarget(state).available).toBe(false)
   })
 
   it('returns production version when serving and cutover ready', () => {
@@ -123,6 +138,25 @@ describe('TCAR-018: readServingVersion', () => {
 })
 
 describe('TCAR-018: writeShipVerdictToControl', () => {
+  it('never creates a new control record when the version lookup fails', async () => {
+    const db = {
+      select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ error: { message: 'offline' } }),
+      insert: vi.fn(), update: vi.fn(),
+    }
+    database.from.mockReturnValue(db)
+    await expect(persistShipVerdictToControl({
+      productionVersion: '2.0', rollbackTargetVersion: '1.0', verdictArtifactId: 'approved-1',
+      bridgeCertified: true, failClosedVerified: true, cutoverRecommended: true,
+    })).rejects.toThrow('failed to read forecast control')
+    expect(db.insert).not.toHaveBeenCalled()
+    expect(db.update).not.toHaveBeenCalled()
+  })
+
+  it('cannot set cutover ready with a blank artifact id', () => {
+    expect(writeShipVerdictToControl({ verdictArtifactId: '  ', cutoverRecommended: true }).cutover_ready).toBe(false)
+  })
+
   it('sets cutover_ready=true when verdict recommends cutover', () => {
     const patch = writeShipVerdictToControl({
       verdictArtifactId: 'verdict-001',

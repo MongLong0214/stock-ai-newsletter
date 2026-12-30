@@ -29,6 +29,11 @@ const makeStage2Gate = (): { stage2Passed: true } => ({ stage2Passed: true })
 // --- TCAR-015: analog-weighted baseline forecaster ---
 
 describe('TCAR-015: computeAnalogWeightedForecast', () => {
+  it('requires an affirmative stage 2 gate at runtime', () => {
+    expect(() => computeAnalogWeightedForecast([], { stage2Passed: false } as unknown as { stage2Passed: true }))
+      .toThrow('Stage 2 gate artifact required')
+  })
+
   it('throws without Stage 2 gate artifact', () => {
     const analogs = [makeAnalog()]
     expect(() =>

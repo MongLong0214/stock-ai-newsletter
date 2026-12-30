@@ -40,6 +40,10 @@ interface RollbackTargetResult {
   available: boolean
 }
 
+const validId = (s: unknown): s is string => typeof s === 'string' && !!s.trim() && s.trim() === s
+const validRollback = (state: ControlPlaneState) => validId(state.rollbackTargetVersion)
+  && validId(state.productionVersion) && state.productionVersion !== state.rollbackTargetVersion
+
 // --- Serving Version Reader ---
 
 export const readServingVersion = (state: ControlPlaneState): ServingVersionResult => {
@@ -47,19 +51,23 @@ export const readServingVersion = (state: ControlPlaneState): ServingVersionResu
     return { version: null, serving: false, reason: 'not_production' }
   }
 
-  if (!state.failClosedVerified) {
+  if (!validId(state.productionVersion)) {
+    return { version: null, serving: false, reason: 'missing_production_version' }
+  }
+
+  if (state.failClosedVerified !== true) {
     return { version: null, serving: false, reason: 'fail_closed_not_verified' }
   }
 
-  if (!state.cutoverReady) {
+  if (state.cutoverReady !== true) {
     return { version: null, serving: false, reason: 'cutover_not_ready' }
   }
 
-  if (state.rollbackTargetVersion === null || state.rollbackTargetVersion.trim() === '') {
+  if (!validRollback(state)) {
     return { version: null, serving: false, reason: 'no_rollback_target' }
   }
 
-  if (!state.shipVerdictArtifactId?.trim()) {
+  if (!validId(state.shipVerdictArtifactId)) {
     return { version: null, serving: false, reason: 'missing_ship_verdict' }
   }
 
@@ -72,14 +80,14 @@ export const writeShipVerdictToControl = (input: {
   verdictArtifactId: string
   cutoverRecommended: boolean
 }): ShipVerdictPatch => ({
-  cutover_ready: input.cutoverRecommended,
+  cutover_ready: input.cutoverRecommended === true && validId(input.verdictArtifactId),
   ship_verdict_artifact_id: input.verdictArtifactId,
 })
 
 export const resolveShipVerdictCutoverReady = (input: {
   cutoverRecommended: boolean
   bridgeCertified: boolean
-}): boolean => input.cutoverRecommended && input.bridgeCertified
+}): boolean => input.cutoverRecommended === true && input.bridgeCertified === true
 
 export async function persistShipVerdictToControl(input: {
   verdictArtifactId: string
@@ -101,13 +109,15 @@ export async function persistShipVerdictToControl(input: {
     cutoverRecommended: cutoverReady,
   })
 
-  const { data: existing } = await supabase
+  const { data: existing, error: readError } = await supabase
     .from('forecast_control_v1')
     .select('id, policy_versions')
     .eq('production_version', input.productionVersion)
     .order('updated_at', { ascending: false })
     .limit(1)
     .maybeSingle()
+
+  if (readError) throw new Error(`failed to read forecast control: ${readError.message}`)
 
   if (existing?.id) {
     const { error } = await supabase
@@ -161,10 +171,7 @@ export const isServingAllowed = (input: {
   rollbackTargetVersion: string | null
 }): boolean => {
   if (input.servingStatus !== 'production') return false
-  if (!input.cutoverReady) return false
-  if (!input.failClosedVerified) return false
-  if (input.rollbackTargetVersion === null || input.rollbackTargetVersion.trim() === '') return false
-  return true
+  return input.cutoverReady === true && input.failClosedVerified === true && validId(input.rollbackTargetVersion)
 }
 
 // --- Rollback Target Loader ---
@@ -172,6 +179,6 @@ export const isServingAllowed = (input: {
 export const loadRollbackTarget = (
   state: ControlPlaneState,
 ): RollbackTargetResult => ({
-  version: state.rollbackTargetVersion,
-  available: state.rollbackTargetVersion !== null && state.rollbackTargetVersion.trim() !== '',
+  version: validRollback(state) ? state.rollbackTargetVersion : null,
+  available: validRollback(state),
 })

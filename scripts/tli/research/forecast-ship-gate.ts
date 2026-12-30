@@ -5,7 +5,8 @@
  * Uses GATE_THRESHOLDS.forecastShip for all threshold checks.
  * All functions are PURE (no DB calls).
  */
-import { GATE_THRESHOLDS, ABSTENTION_THRESHOLDS } from '@/lib/tli/forecast/types'
+import { isObservationCount, isUnitMetric, shouldAbstain } from '@/lib/tli/forecast/evidence-quality'
+import { FORECAST_HORIZONS, GATE_THRESHOLDS } from '@/lib/tli/forecast/types'
 import type { ForecastHorizon } from '@/lib/tli/forecast/types'
 
 // --- Types ---
@@ -21,6 +22,8 @@ export interface SliceSummary {
 }
 
 export interface ShipGateInput {
+  /** Skipped rows may be omitted from displayed totals, never from the verdict. */
+  rejectedLiveQueryRows?: number
   prospectiveShadowWeeks: number
   totalLiveQueries: number
   ibsBaseline: number
@@ -36,6 +39,7 @@ export interface ShipGateInput {
 }
 
 export type ShipGateFailure =
+  | 'invalid_metrics'
   | 'insufficient_shadow_weeks'
   | 'insufficient_live_queries'
   | 'no_slice_coverage'
@@ -69,6 +73,18 @@ const T = GATE_THRESHOLDS.forecastShip
 export const evaluateShipGate = (input: ShipGateInput): ShipGateVerdict => {
   const failedCriteria: ShipGateFailure[] = []
 
+  const cg = input.confidenceGating
+  const slices = Object.entries(input.sliceSummaries)
+  if ((input.rejectedLiveQueryRows ?? 0) !== 0
+    || !isObservationCount(input.prospectiveShadowWeeks) || !isObservationCount(input.totalLiveQueries)
+    || !isUnitMetric(input.ibsBaseline) || !isUnitMetric(input.ibsCandidate) || !isUnitMetric(input.globalECE)
+    || !FORECAST_HORIZONS.every(h => isUnitMetric(input.brierScores.baseline[h]) && isUnitMetric(input.brierScores.candidate[h]))
+    || !slices.every(([name, s]) => name.trim() && isObservationCount(s.liveQueries)
+      && s.liveQueries <= input.totalLiveQueries && isUnitMetric(s.ece))
+    || !isObservationCount(cg.analogSupport) || !isUnitMetric(cg.candidateConcentrationGini) || !isUnitMetric(cg.top1AnalogWeight)) {
+    failedCriteria.push('invalid_metrics')
+  }
+
   // 1. Prospective shadow weeks
   if (input.prospectiveShadowWeeks < T.minProspectiveShadowWeeks) {
     failedCriteria.push('insufficient_shadow_weeks')
@@ -80,15 +96,12 @@ export const evaluateShipGate = (input: ShipGateInput): ShipGateVerdict => {
   }
 
   // 3. Slice coverage existence
-  const sliceNames = Object.keys(input.sliceSummaries)
-  if (sliceNames.length === 0) {
+  if (slices.length === 0) {
     failedCriteria.push('no_slice_coverage')
   }
 
   // 4. Per-slice live queries
-  const hasInsufficientSlice = sliceNames.some(
-    (name) => input.sliceSummaries[name].liveQueries < T.minSliceLiveQueries,
-  )
+  const hasInsufficientSlice = slices.some(([, s]) => s.liveQueries < T.minSliceLiveQueries)
   if (hasInsufficientSlice) {
     failedCriteria.push('insufficient_slice_live_queries')
   }
@@ -120,11 +133,11 @@ export const evaluateShipGate = (input: ShipGateInput): ShipGateVerdict => {
   }
 
   // 9. Confidence gating (required — fail-closed)
-  const cg = input.confidenceGating
-  const confidenceGatingPassed =
-    cg.analogSupport >= ABSTENTION_THRESHOLDS.minAnalogSupport &&
-    cg.candidateConcentrationGini <= ABSTENTION_THRESHOLDS.maxCandidateConcentrationGini &&
-    cg.top1AnalogWeight <= ABSTENTION_THRESHOLDS.maxTop1AnalogWeight
+  const confidenceGatingPassed = !shouldAbstain({
+    analogSupportCount: cg.analogSupport,
+    candidateConcentrationGini: cg.candidateConcentrationGini,
+    top1AnalogWeight: cg.top1AnalogWeight,
+  }).abstain
   if (!confidenceGatingPassed) {
     failedCriteria.push('confidence_gating_not_met')
   }
@@ -157,10 +170,9 @@ const computeIBSRelativeImprovement = (
 }
 
 const countImprovingHorizons = (brierScores: BrierScoreSet): number => {
-  const horizons: ForecastHorizon[] = [5, 10, 20]
   let improvingCount = 0
 
-  for (const h of horizons) {
+  for (const h of FORECAST_HORIZONS) {
     const baselineScore = brierScores.baseline[h]
     const candidateScore = brierScores.candidate[h]
 

@@ -1,6 +1,8 @@
 import { getServerSupabaseClient } from '@/lib/supabase/server-client'
-import { isCalendarDay } from '@/lib/tli/date-utils'
-import { shouldAbstain } from '@/lib/tli/forecast/evidence-quality'
+import { DAY_MS, isCalendarDay } from '@/lib/tli/date-utils'
+import {
+  computeCandidateConcentrationStats, computeEvidenceQuality, isObservationCount, isUnitMetric as unit, shouldAbstain,
+} from '@/lib/tli/forecast/evidence-quality'
 import { ABSTENTION_THRESHOLDS } from '@/lib/tli/forecast/types'
 import { isAuditedHistory, type ObservedEpisode as Episode, type AuditedLabel as Label } from '@/lib/tli/analog/completed-episode'
 import type { AnalogCandidatesV1, QuerySnapshotV1 } from '@/lib/tli/analog/types'
@@ -41,13 +43,13 @@ type Candidate = AnalogCandidateServingRow & Pick<AnalogCandidatesV1, 'is_future
 type Evidence = AnalogEvidenceServingRow & { query_snapshot_id: string; query_theme_id: string }
 
 const limit = ABSTENTION_THRESHOLDS.minAnalogSupport
-const unit = (n: number) => Number.isFinite(n) && n >= 0 && n <= 1
 
 /** Never renormalize an incomplete top five after dropping failed, mismatched or censored evidence. */
 export function validateAlignedAnalogs(snapshot: Snapshot, candidates: Candidate[], evidence: Evidence[], episodes: Episode[], labels: Label[]) {
   const cutoff = snapshot.source_data_cutoff
   if (snapshot.reconstruction_status !== 'success' || !isCalendarDay(cutoff)
     || !isCalendarDay(snapshot.snapshot_date) || cutoff > snapshot.snapshot_date
+    || !isObservationCount(snapshot.days_since_episode_start)
     || candidates.length !== limit || evidence.length !== limit
     || new Set(candidates.map(c => c.candidate_theme_id)).size !== limit
     || new Set(candidates.map(c => c.id)).size !== limit) return null
@@ -55,9 +57,13 @@ export function validateAlignedAnalogs(snapshot: Snapshot, candidates: Candidate
   const episodeById = new Map(episodes.map(e => [e.id, e]))
   const evidenceByCandidateId = new Map(evidence.map(e => [e.candidate_id, e]))
   const labelByEpisodeId = new Map(labels.map(l => [l.episode_id, l]))
-  const total = candidates.reduce((sum, c) => sum + c.similarity_score, 0)
+  if (candidates.some(c => !unit(c.similarity_score) || c.similarity_score === 0)) return null
+  const { gini, top1Weight } = computeCandidateConcentrationStats(candidates.map(c => c.similarity_score))
+  const stats = { analogSupportCount: candidates.length, candidateConcentrationGini: gini, top1AnalogWeight: top1Weight }
+  if (shouldAbstain(stats).abstain) return null
+  const expected = computeEvidenceQuality(stats)
 
-  if (episodes.length !== limit || labels.length !== limit || episodeById.size !== limit || labelByEpisodeId.size !== limit || !(total > 0)) return null
+  if (episodes.length !== limit || labels.length !== limit || episodeById.size !== limit || labelByEpisodeId.size !== limit) return null
   for (const [index, c] of candidates.entries()) {
     const episode = episodeById.get(c.candidate_episode_id)
     const label = labelByEpisodeId.get(c.candidate_episode_id)
@@ -66,22 +72,21 @@ export function validateAlignedAnalogs(snapshot: Snapshot, candidates: Candidate
       || !c.reranker_version?.trim() || c.reranker_version !== candidates[0].reranker_version
       || c.query_snapshot_id !== snapshot.id || c.query_theme_id !== snapshot.theme_id
       || c.candidate_theme_id === snapshot.theme_id || c.candidate_episode_id === snapshot.episode_id
-      || c.rank !== index + 1 || !unit(c.similarity_score) || c.similarity_score === 0
-      || c.similarity_score / total > ABSTENTION_THRESHOLDS.maxTop1AnalogWeight) return null
+      || c.rank !== index + 1) return null
     if (!episode || episode.theme_id !== c.candidate_theme_id || !isAuditedHistory(episode, label, cutoff)) return null
+    if (!episode.primary_peak_date || !episode.episode_end) return null
+    const start = Date.parse(episode.episode_start)
     const path = row?.analog_future_path_summary
     if (!row || row.query_snapshot_id !== snapshot.id || row.query_theme_id !== snapshot.theme_id
       || row.candidate_episode_id !== c.candidate_episode_id
-      || !path || !Number.isInteger(path.peak_day) || !Number.isInteger(path.total_days)
-      || path.total_days <= 0 || path.peak_day < 0 || path.peak_day > path.total_days
+      || !path || path.peak_day !== (Date.parse(episode.primary_peak_date) - start) / DAY_MS
+      || path.total_days !== (Date.parse(episode.episode_end) - start) / DAY_MS
+      || path.total_days < snapshot.days_since_episode_start
+      || path.post_peak_drawdown == null || !unit(path.post_peak_drawdown)
       || !['Dormant', 'Emerging', 'Growth', 'Peak', 'Decline'].includes(path.final_stage)
-      || !unit(row.evidence_quality_score) || !unit(row.candidate_concentration_gini) || !unit(row.top1_analog_weight)
-      || !Number.isInteger(row.analog_support_count)
-      || shouldAbstain({
-        analogSupportCount: row.analog_support_count,
-        candidateConcentrationGini: row.candidate_concentration_gini,
-        top1AnalogWeight: row.top1_analog_weight,
-      }).abstain) return null
+      || row.analog_support_count !== candidates.length || row.candidate_concentration_gini !== gini
+      || !unit(row.top1_analog_weight) || Math.abs(row.top1_analog_weight - top1Weight) > 1e-12
+      || row.evidence_quality !== expected.quality || row.evidence_quality_score !== expected.score) return null
   }
   return { snapshot, candidates, evidenceByCandidateId, episodeById }
 }
