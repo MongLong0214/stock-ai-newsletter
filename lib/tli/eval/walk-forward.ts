@@ -197,6 +197,13 @@ export function studyWalkForwardSchedule(sortedDates: readonly string[]) {
   }
 }
 
+/** The same deterministic order is used in training and in byte-for-byte rehearsal checks. */
+export function sortStudyRows<T extends StudyEvalRow>(rows: readonly T[]): T[] {
+  return [...rows].sort((left, right) => (
+    left.baseDate === right.baseDate ? left.id.localeCompare(right.id) : left.baseDate.localeCompare(right.baseDate)
+  ))
+}
+
 /** One test origin at a time. All theme rows for an origin stay on the same side. */
 export function createStudyWalkForwardFolds<T extends StudyEvalRow>(input: {
   readonly origins: readonly StudyOrigin[]
@@ -221,9 +228,7 @@ export function createStudyWalkForwardFolds<T extends StudyEvalRow>(input: {
     }
   }
 
-  const sortedRows = [...input.rows].sort((left, right) => (
-    left.baseDate === right.baseDate ? left.id.localeCompare(right.id) : left.baseDate.localeCompare(right.baseDate)
-  ))
+  const sortedRows = sortStudyRows(input.rows)
 
   const { initialTrainOriginCount, kind } = studyWalkForwardSchedule(originDates)
   const folds: StudyWalkForwardFold<T>[] = []

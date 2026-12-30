@@ -1,4 +1,6 @@
 /** Exploratory weekly diagnostic, never an episode peak or a public forecast. */
+import { toBrierError } from '@/lib/tli/eval/metrics'
+import { studyWalkForwardSchedule } from '@/lib/tli/eval/walk-forward'
 import { formatKSTDateFromTimestamp } from '@/lib/tli/date-utils'
 import { getKoreanTradingDateWindow } from '@/lib/tli/trading-calendar'
 import type { PrecisionPanel } from './evaluate-interest-precision'
@@ -14,7 +16,7 @@ export type PathPanel = Omit<PrecisionPanel, 'samples'> & {
   samples: readonly (PrecisionPanel['samples'][number] & { path: WeeklyPath | null })[]
 }
 type History = { id: string; date: string; theme: string; shape: number[] }
-type Outcome = { end: string; availableAt: number; peak: number; shape: (number[] | null)[] }
+type Outcome = { end: string; availableAt: number; label: boolean; labelAt: number; peak: number; shape: (number[] | null)[] }
 type Metric = 'd5' | 'd10' | 'd20' | 'peakWithin2'
 type Pair = { date: string; matched: number; control: number }
 const horizons = [5, 10, 20] as const
@@ -49,6 +51,52 @@ function select(query: History, past: History[]) {
     if (picks.length === k) break
   }
   return picks
+}
+
+// Is choosing five similar shapes any more informative for the actual 5-day event
+// than choosing the same historical weeks? The query outcome is absent from this function.
+function historicalRate(
+  query: History, picks: History[], peers: Map<string, History[]>, actual: Map<string, Outcome>, cutoff: number,
+) {
+  if (picks.length !== k) return null
+  let hits = 0
+  let expected = 0
+  let variance = 0
+  for (const pick of picks) {
+    const chosen = actual.get(pick.id)!
+    if (!(chosen.labelAt <= cutoff)) return null
+    const pool = peers.get(pick.date)!.filter(other => other.theme !== query.theme)
+      .map(other => actual.get(other.id)!).filter(other => other.labelAt <= cutoff)
+    if (!pool.length) return null
+    hits += Number(chosen.label)
+    const rate = pool.filter(x => x.label).length / pool.length
+    expected += rate
+    variance += rate * (1 - rate)
+  }
+  // Apply the same Jeffreys smoothing to both sets of five. With independent draws per date
+  // E[(p-Y)^2] = (E[p]-Y)^2 + Var(p), so the reference needs no random seed.
+  return {
+    matched: (hits + 0.5) / (k + 1), sameDates: (expected + 0.5) / (k + 1),
+    drawVariance: variance / ((k + 1) ** 2),
+  }
+}
+
+type EventLoss = {
+  date: string; matched: number; sameDates: number; drawVariance: number; y: boolean
+}
+
+function summarizeEventLoss(rows: EventLoss[]) {
+  if (!rows.length) return null
+  const mean = (get: (row: EventLoss) => number) => rows.reduce((sum, row) => sum + get(row), 0) / rows.length
+  const loss = (r: EventLoss) => toBrierError(r.matched, r.y)
+  const reference = (r: EventLoss) => toBrierError(r.sameDates, r.y)
+  const weekly = new Map<string, number>()
+  for (const r of rows) weekly.set(r.date, (weekly.get(r.date) ?? 0) + reference(r) + r.drawVariance - loss(r))
+  return {
+    n: rows.length, weeks: weekly.size, improvedWeeks: [...weekly.values()].filter(v => v > 0).length,
+    positives: rows.filter(r => r.y).length, matchedMean: mean(r => r.matched), sameDatesMean: mean(r => r.sameDates),
+    matchedBrier: mean(loss), sameDatesBrier: mean(reference), randomFiveBrier: mean(r => reference(r) + r.drawVariance),
+  }
 }
 
 function record(
@@ -95,6 +143,8 @@ function summarize(pairs: Pair[]) {
 export function replayWeeklyPaths(panel: PathPanel) {
   const byDate = validatePrecisionPanel(panel)
   const dates = [...byDate.keys()].sort()
+  const tests = new Set(dates.slice(studyWalkForwardSchedule(dates).initialTrainOriginCount))
+  const eventLosses: EventLoss[] = []
   const past: History[] = []
   const actual = new Map<string, Outcome>()
   const measures: Record<Metric, Pair[]> = { d5: [], d10: [], d20: [], peakWithin2: [] }
@@ -122,6 +172,11 @@ export function replayWeeklyPaths(panel: PathPanel) {
       const h = { id: date + '|' + s.themeId, date, theme: s.themeId, shape }
       const picks = peers.size < k ? [] : select(h, pool)
       if (picks.length === k) eligible++
+      // Do not require a 20-day outcome on the query for a 5-day diagnostic.
+      if (tests.has(date)) {
+        const rate = historicalRate(h, picks, peers, actual, cutoff)
+        if (rate) eventLosses.push({ date, ...rate, y: s.label })
+      }
       if (!s.path) continue
       const { dates, values, availableAt } = s.path
       if (dates.join() !== expected.join() || values.length !== 20
@@ -131,7 +186,8 @@ export function replayWeeklyPaths(panel: PathPanel) {
       }
       if (!unit(values)) continue
       actual.set(h.id, {
-        end, availableAt: Date.parse(availableAt), peak: values.indexOf(Math.max(...values)),
+        end, availableAt: Date.parse(availableAt), label: s.label, labelAt: Date.parse(s.availableAt),
+        peak: values.indexOf(Math.max(...values)),
         shape: horizons.map(n => unit(values.slice(0, n))),
       })
       past.push(h)
@@ -145,6 +201,6 @@ export function replayWeeklyPaths(panel: PathPanel) {
   return {
     purpose: 'weekly-path-diagnostic-only' as const, k, weeks,
     d5: summarize(measures.d5), d10: summarize(measures.d10), d20: summarize(measures.d20),
-    peakWithin2: summarize(measures.peakWithin2),
+    peakWithin2: summarize(measures.peakWithin2), interest5: summarizeEventLoss(eventLosses),
   }
 }

@@ -1,59 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import { addKoreanTradingDays, getKoreanTradingDateWindow } from '@/lib/tli/trading-calendar'
-import { buildScientificM1Fixture } from '../learn/__tests__/offline-eval-scientific-m1-fixture'
-import type { ScientificReplay } from '../learn/load-scientific-study'
+import { getKoreanTradingDateWindow } from '@/lib/tli/trading-calendar'
+import { synthetic } from './weekly-replay-fixture'
 import type { runScientificM1OfflineEvaluation } from '../learn/run-scientific-m1-eval'
 import { replayWeeklyPaths } from '../research/evaluate-weekly-paths'
 import { evaluateWeeklyReplay, weeklyFloor, weeklySummary } from '../research/weekly-evaluation'
 import { supabaseAdmin } from '../shared/supabase-admin'
 import { indexWeeklyOutcomes, loadWeeklyPanel, readWeeklyRuns } from '../research/weekly-replay-source'
-
-function synthetic(n = 18) {
-  const origins = Array.from({ length: n }, (_, i) => {
-    const originDate = addKoreanTradingDays('2026-01-05', i * 5)
-    return { originDate, forecastCutoff: originDate + 'T09:00:00.000Z' }
-  })
-  const fixture = buildScientificM1Fixture('known_signal', origins, '2026-12-24T09:00:00.000Z')
-  const rows = fixture.dataset.rows.map(r => ({
-    ...r,
-    futureDates: getKoreanTradingDateWindow({ baseDate: r.baseDate, startOffset: 1, endOffset: 5 }),
-    finalizedAt: addKoreanTradingDays(r.baseDate, 6) + 'T09:00:00.000Z',
-    labelSourceRunCompletedAt: addKoreanTradingDays(r.baseDate, 6) + 'T08:00:00.000Z',
-  }))
-  const featureInputs = fixture.featureInputs.map((f, index) => {
-    const dates = getKoreanTradingDateWindow({ baseDate: f.baseDate, startOffset: -20, endOffset: -1 })
-    return {
-      ...f,
-      interestRun: { ...f.interestRun!, sourceMaxDate: dates[19] },
-      interestObservations: f.interestObservations.map((p, j) => ({
-        ...p, tradingDate: dates[j], normalized: index % 2 ? j + 1 : 20 - j, rawValue: 0,
-      })),
-    }
-  })
-  const schedule = origins.map((o, i) => ({
-    ...o, studyId: rows[i * 12].studyOriginManifestId, forecastId: rows[i * 12].forecastOriginManifestId,
-    decisions: [{ eligible: true, evaluatedAt: addKoreanTradingDays(o.originDate, 7) + 'T08:00:00.000Z' }],
-  }))
-  const replay: ScientificReplay = {
-    study: { ...fixture, dataset: { ...fixture.dataset, rows }, featureInputs }, schedule,
-    researchLock: {
-      studyContractId: fixture.dataset.manifest.study_contract_id,
-      studyContractSha256: fixture.dataset.manifest.study_contract_sha256, studyOriginScheduleSha256: 'a'.repeat(64),
-    },
-  }
-  const read = async (start: string, end: string) => {
-    const days = getKoreanTradingDateWindow({ baseDate: end, startOffset: -19, endOffset: 0 })
-    const o = addKoreanTradingDays(start, -1)
-    return featureInputs.filter(f => f.baseDate === o).map((f, i) => ({
-      id: 'run' + i, keyword_group_hash: f.newsObservations[0].queryHash,
-      completed_at: addKoreanTradingDays(end, 1) + 'T08:00:00.000Z',
-      points: days.map((day, j) => ({
-        theme_id: f.themeId, keyword_epoch: 1, trading_date: day, normalized: i % 2 ? j + 1 : 20 - j,
-      })).reverse(),
-    }))
-  }
-  return { replay, read }
-}
 
 describe('weekly retrospective diagnostics', () => {
   it('runs both diagnostics before formal fitting and keeps the artifact aggregate-only', async () => {
@@ -78,6 +30,30 @@ describe('weekly retrospective diagnostics', () => {
     expect(summary).toContain('사용 가능 216건')
     expect(JSON.stringify(result)).not.toMatch(/themeId|prediction|featureInputs|newsObservations|labelSourceRunId/)
     expect(weeklySummary({ purpose: 'cycle_protected' })).toContain('건너뛰었습니다')
+  })
+
+  it('evaluates the 5-day event even before the query has a 20-day path, never using delayed labels', async () => {
+    const { replay, read } = synthetic()
+    const { panel } = await loadWeeklyPanel(replay, read)
+    const other = panel.origins[14].originDate
+    const data = panel.samples.map((s, i) => ({
+      ...s, label: Boolean(i % 2), path: s.baseDate >= other ? null : s.path,
+    }))
+    const rate = replayWeeklyPaths({ ...panel, samples: data }).interest5
+    expect(rate).toMatchObject({ n: 48, positives: 24, weeks: 4, improvedWeeks: 4 })
+    expect(rate!.matchedBrier).toBeCloseTo((0.5 / 6) ** 2, 10)
+    const q = 5 / 11 // Same 12 themes, excluding the query theme from all historical groups.
+    const expected = ((5 * q + 0.5) / 6 - 1) ** 2
+    expect(rate!.sameDatesBrier).toBeCloseTo(expected, 10)
+    expect(rate!.randomFiveBrier).toBeCloseTo(expected + 5 * q * (1 - q) / 36, 10)
+    const reversed = data.map(s => s.baseDate >= other ? { ...s, label: !s.label } : s)
+    const flipped = replayWeeklyPaths({ ...panel, samples: reversed }).interest5
+    expect(flipped!.matchedMean).toBe(rate!.matchedMean)
+    expect(flipped!.matchedBrier).toBeGreaterThan(0.8)
+    const late = data.map(s => s.baseDate < other ? { ...s, availableAt: '2026-12-23T09:00:00Z' } : s)
+    const delayed = replayWeeklyPaths({ ...panel, samples: late })
+    expect(delayed.interest5).toBeNull()
+    expect(delayed.peakWithin2).not.toBeNull()
   })
 
   it('keeps outcomes known after cutoff out of candidate selection and rejects invalid windows', async () => {
