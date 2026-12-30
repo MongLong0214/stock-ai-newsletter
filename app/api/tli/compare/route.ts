@@ -41,7 +41,7 @@ export async function GET(request: Request) {
     const [scores, stocks] = await Promise.all([
       supabase.from('lifecycle_scores')
         .select(`
-          theme_id, score, stage, is_reigniting, calculated_at,
+          theme_id, score, raw_score, stage, is_reigniting, calculated_at,
           weights:components->weights, interest_score:components->interest_score,
           news_momentum:components->news_momentum, volatility_score:components->volatility_score,
           activity_score:components->activity_score
@@ -62,10 +62,13 @@ export async function GET(request: Request) {
       const rows = all.filter(row => row.calculated_at >= historyStart)
       const prior = all.filter(row => row.calculated_at < historyStart).map(row => ({ date: row.calculated_at, score: row.score }))
       const latest = rows.at(-1)
+      // 항목 합계는 보정 전 점수다. 공개 순위와 과거 변화에는 저장된 종합점수를 유지한다.
+      const factors = latest ? weightedFactors(latest, latest.raw_score) : undefined
       const history = rows.map(row => ({ date: row.calculated_at, score: row.score }))
       return {
         id, name, nameEn, history, prior,
-        factors: latest ? weightedFactors(latest, latest.score) : undefined,
+        factors,
+        adjustment: factors && latest ? latest.score - latest.raw_score : undefined,
         asOf: latest?.calculated_at ?? null,
         score: latest?.score ?? null,
         stage: latest?.stage ?? null,

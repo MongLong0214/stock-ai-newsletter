@@ -15,7 +15,7 @@ const unit = (value: unknown): value is number => typeof value === 'number' && v
 const decimal = (n: number) => Math.round(n * 10) / 10
 
 /** A contribution is meaningful only with that observation's own weights and matching total. */
-export function weightedFactors(components: unknown, score: number): ScoreFactors | undefined {
+export function weightedFactors(components: unknown, rawScore: number | null | undefined): ScoreFactors | undefined {
   if (!object(components) || !object(components.weights)) return
   const points = {} as ScoreFactors
   let weightSum = 0, raw = 0
@@ -27,7 +27,7 @@ export function weightedFactors(components: unknown, score: number): ScoreFactor
     raw += value * weight
     points[key] = decimal(value * weight * 100)
   }
-  if (Math.abs(weightSum - 1) < 1e-6 && Math.round(raw * 100) === score) return points
+  if (Math.abs(weightSum - 1) < 1e-6 && Math.round(raw * 100) === rawScore) return points
 }
 
 export function resolveSelection(catalog: ComparisonCatalog, requested: string[]) {
@@ -57,11 +57,12 @@ export function displayNames(themes: ComparisonTheme[]) {
   return brief.map((label, i) => brief.indexOf(label) === brief.lastIndexOf(label) ? label : names[i])
 }
 
-function subject(name: string) {
+function particle(name: string, withFinal: string, withoutFinal: string) {
   const last = (name.replace(/\(.+\)$/, '').trim() || name).slice(-1)
   const final = /[가-힣]/.test(last) ? (last.charCodeAt(0) - 44032) % 28 : /[013678LMNR]/i.test(last)
-  return name + (final ? '이' : '가')
+  return name + (final ? withFinal : withoutFinal)
 }
+const subject = (name: string) => particle(name, '이', '가')
 
 export type Period = 7 | 14 | 30
 export const PERIOD_LABELS = { 7: '일주일', 14: '2주', 30: '30일' }
@@ -87,15 +88,16 @@ function leadChange(rows: Ranked[], span: Period) {
     const byDelta = [...rows].sort((a, b) => b.delta! - a.delta!)
     const up = byDelta[0], down = byDelta.at(-1)!
     if (up.delta! > 0 && up.delta !== byDelta[1].delta) {
-      return `${since} ${subject(up.name)} 가장 많이 올랐어요 (+${up.delta}점).`
+      return `${since} ${subject(up.name)} 가장 많이 올랐어요.`
     }
     if (down.delta! < 0 && down.delta !== byDelta.at(-2)!.delta) {
-      return `${since} ${subject(down.name)} 가장 많이 내렸어요 (−${-down.delta!}점).`
+      return `${since} ${subject(down.name)} 가장 많이 내렸어요.`
     }
     return null
   }
   if (before === 0) return `${then} 동점이었어요.`
-  if (before < 0 || !gap) return `${then} ${subject(before < 0 ? next.name : first.name)} ${Math.abs(before)}점 앞섰어요.`
+  if (!gap) return `${then} ${subject(before < 0 ? next.name : first.name)} ${Math.abs(before)}점 앞섰어요.`
+  if (before < 0) return `${since} ${particle(next.name, '을', '를')} 추월했어요.`
   if (diff < 0) return `${since} ${subject(next.name)} 격차를 ${-diff}점 좁혔어요.`
   return `${since} 격차가 ${diff}점 더 벌어졌어요.`
 }
@@ -103,11 +105,14 @@ function leadChange(rows: Ranked[], span: Period) {
 function driver(rows: Ranked[]) {
   const [first, second] = rows.map(r => r.series)
   if (rows.length !== 2 || first.score === second.score || !first.factors || !second.factors) return null
+  const adjustmentGap = (first.adjustment ?? 0) - (second.adjustment ?? 0)
+  // 보정으로 역전한 경우 당일 항목을 선두의 근거로 지목하지 않는다.
+  if (first.score! - second.score! <= adjustmentGap) return null
   const { factors: a } = first, { factors: b } = second
   const gaps = FACTOR_KEYS.map(key => ({ key, points: decimal(a[key] - b[key]) })).sort((x, y) => y.points - x.points)
   const top = gaps[0]
-  if (top.points < 1 || top.points === gaps[1].points) return null
-  return `특히 ${FACTOR_LABELS[top.key]}에서 ${top.points}점 앞섰어요.`
+  if (top.points < 1 || top.points === gaps[1].points || top.points <= adjustmentGap) return null
+  return `${rows[0].name}의 ${FACTOR_LABELS[top.key]} 점수가 ${top.points}점 더 높아요.`
 }
 
 export function compareScores(themes: ComparisonTheme[], data: ComparisonData, span: Period) {

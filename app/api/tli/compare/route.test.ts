@@ -15,17 +15,20 @@ const themes = [b, a, c].map(id => ({ id, name: id[0], name_en: null }))
 const ordered = vi.fn()
 const ranged = vi.fn()
 const filter = vi.fn()
+const select = vi.fn()
+let scoreRow: Record<string, unknown>
 const size = 1000
 
 beforeEach(() => {
   vi.clearAllMocks()
+  scoreRow = { score: 0, raw_score: 0 }
   from.mockImplementation((table: string) => {
     const data = table === 'themes' ? themes : table === 'lifecycle_scores'
       ? [{ theme_id: b, calculated_at: '2026-11-28', score: 50 },
         { theme_id: a, calculated_at: '2026-11-29', score: 12 },
-        { theme_id: a, score: 0, calculated_at: '2026-12-29', stage: 'Peak',
+        { theme_id: a, calculated_at: '2026-12-29', stage: 'Peak',
           interest_score: 0, news_momentum: 0, volatility_score: 0, activity_score: 0,
-          weights: { interest: .4, news: .3, volatility: .2, activity: .1 }, raw: { private: true },
+          weights: { interest: .4, news: .3, volatility: .2, activity: .1 }, raw: { private: true }, ...scoreRow,
         }]
       : [
         ...Array.from({ length: size }, (_, i) => ({ theme_id: a, symbol: String(i), name: String(i) })),
@@ -33,7 +36,7 @@ beforeEach(() => {
         { theme_id: c, symbol: '0', name: '0' },
       ]
     const builder = {
-      data, error: null, select: () => builder, in: () => builder,
+      data, error: null, select: (fields: string) => { select(table, fields); return builder }, in: () => builder,
       eq: (key: string, value: unknown) => { filter(table, key, value); return builder },
       gte: (key: string, value: string) => { filter(table, key, value); return builder },
       lte: (key: string, value: string) => { filter(table, key, value); return builder },
@@ -72,6 +75,23 @@ describe('테마 비교 공개 API', () => {
     expect(filter).toHaveBeenCalledWith('lifecycle_scores', 'calculated_at', '2026-11-28')
     expect(filter).toHaveBeenCalledWith('lifecycle_scores', 'calculated_at', '2026-12-30')
     expect(from).not.toHaveBeenCalledWith('theme_comparison_runs_v2')
+  })
+
+  it('보정 전 점수로 기여도를 검산하고 순위에는 보정된 점수만 사용한다', async () => {
+    scoreRow = { score: 47, raw_score: 52, interest_score: .5, news_momentum: .8, activity_score: .8 }
+    const { data } = await (await query([a, b])).json()
+    expect(select).toHaveBeenCalledWith('lifecycle_scores', expect.stringContaining('raw_score'))
+    expect(data.themes[0]).toMatchObject({
+      score: 47, history: [{ date: '2026-12-29', score: 47 }],
+      factors: { interest: 20, news: 24, volatility: 0, activity: 8 }, adjustment: -5,
+    })
+    expect(data.themes[0]).not.toHaveProperty('raw_score')
+    for (const raw_score of [null, 51, undefined, NaN]) {
+      scoreRow = { ...scoreRow, raw_score, score: 52 }
+      const invalid = await (await query([a, b])).json()
+      expect(invalid.data.themes[0]).not.toHaveProperty('factors')
+      expect(invalid.data.themes[0]).not.toHaveProperty('adjustment')
+    }
   })
 
   it('카탈로그는 고유 키 정렬로 1,000행 다음 페이지까지 읽는다', async () => {

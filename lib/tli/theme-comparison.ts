@@ -7,6 +7,7 @@ export type ScorePoint = { date: string; score: number }
 export type ScoreFactors = Record<'interest' | 'news' | 'volatility' | 'activity', number>
 export type ComparisonSeries = {
   factors?: ScoreFactors
+  adjustment?: number
   id: string
   score: number | null
   stage: string | null

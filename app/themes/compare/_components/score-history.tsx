@@ -22,7 +22,10 @@ export function ScoreHistory({ data, themes, period, onPeriod }: {
   const summary = compareScores(themes, data, period)
   const hasScores = data.themes.some(s => s.history.length)
   const showFactors = Boolean(summary.asOf && data.themes.every(t => t.factors))
-  const partial = summary.asOf && summary.rows.some(r => r.delta == null)
+  const missing = summary.rows.filter(r => r.delta == null).length
+  const note = summary.asOf && missing
+    ? missing === summary.rows.length ? `${period}일 전 기록이 없어요.` : `${period}일 전 기록이 있는 테마만 변화를 표시했어요.`
+    : summary.change ?? summary.driver
   return (
     <section aria-labelledby="tc-scores" className="tc-panel tc-overview">
       <div className="tc-section">
@@ -43,9 +46,7 @@ export function ScoreHistory({ data, themes, period, onPeriod }: {
             <p className="tc-headline">
               {summary.headline.split(/(\d+점)/).map((part, i) => i % 2 ? <em key={i}>{part}</em> : part)}
             </p>
-            {summary.change && <p className="tc-sub">{summary.change}</p>}
-            {summary.driver && <p className="tc-driver">{summary.driver}</p>}
-            {partial && <p className="tc-sub">{period}일 전 기록이 있는 테마만 변화를 표시했어요.</p>}
+            {note && <p className="tc-sub">{note}</p>}
           </div>
           <ul className="tc-ranking" aria-label={'종합점수와 ' + period + '일 전 대비 변화'}>
             {summary.rows.map(({ index, series, delta }) => (
@@ -83,12 +84,13 @@ export function ScoreHistory({ data, themes, period, onPeriod }: {
       {hasScores && (
         <>
           <button type="button" className="tc-toggle" aria-expanded={open} aria-controls="tc-evidence" onClick={() => setOpen(!open)}>
-            {open ? '접기' : showFactors ? '점수 추이와 항목별 점수' : '날짜별 점수 보기'} <ChevronDown size={16} aria-hidden />
+            {open ? '접기' : '점수 상세 보기'} <ChevronDown size={16} aria-hidden />
           </button>
           <div id="tc-evidence" hidden={!open}>
             {open && (
               <Suspense fallback={<p role="status" className="p-5 text-center text-sm text-slate-400">점수를 불러오고 있어요</p>}>
-                <ScoreEvidence data={data} themes={themes} end={summary.asOf ?? data.through} period={period} showFactors={showFactors} />
+                <ScoreEvidence data={data} themes={themes} end={summary.asOf ?? data.through} period={period} showFactors={showFactors}
+                  driver={note === summary.driver ? null : summary.driver} />
               </Suspense>
             )}
           </div>
