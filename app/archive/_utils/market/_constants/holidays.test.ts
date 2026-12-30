@@ -32,6 +32,13 @@ describe('2026 추석 연휴', () => {
  * 실제 개장 판정은 KOREAN_MARKET_HOLIDAYS_BY_YEAR만 본다.
  */
 describe('공휴일 단일 진실', () => {
+  it('2027년 대체휴일 월요일에는 새 주간 검증을 시작하지 않는다', () => {
+    const holidays = getKoreanHolidays(2027)
+    expect(holidays.size).toBe(16)
+    for (const date of ['2027-05-03', '2027-07-19']) expect(holidays.has(date)).toBe(true)
+    for (const date of ['2027-05-04', '2027-07-20']) expect(holidays.has(date)).toBe(false)
+  })
+
   it('korean-trading-calendar가 같은 표를 쓴다', () => {
     for (const year of Object.keys(KOREAN_MARKET_HOLIDAYS_BY_YEAR).map(Number)) {
       expect([...getKoreanHolidays(year)].sort(), String(year))

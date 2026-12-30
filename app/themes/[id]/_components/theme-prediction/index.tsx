@@ -2,6 +2,7 @@
 
 import { motion } from 'framer-motion'
 import { Activity, Gauge, ShieldAlert, Target } from 'lucide-react'
+import { VerificationSummary } from '../../../_components/verification-summary'
 import { GlassCard } from '@/components/tli/glass-card'
 import { useGetThemePrediction } from '../../_services/use-get-theme-prediction'
 import { formatPredictionSnapshotCard, getPredictionSnapshotForPresentation } from './presentation'
@@ -17,8 +18,10 @@ const containerVariants = {
   },
 }
 
-function ThemePrediction({ themeId, stageKo, change7d }: {
+function ThemePrediction({ themeId, stageKo, change7d, scoreDate, hasWeeklyChange }: {
   readonly themeId: string
+  readonly scoreDate?: string
+  readonly hasWeeklyChange?: boolean
   readonly stageKo: string
   readonly change7d: number
 }) {
@@ -57,14 +60,14 @@ function ThemePrediction({ themeId, stageKo, change7d }: {
             <>
               <SnapshotStat
                 icon={<Gauge className="h-4 w-4" />}
-                label="현재 단계"
+                label={scoreDate ? `${scoreDate.slice(0, 10)} 단계` : '현재 단계'}
                 value={view.stageLabel}
                 tone="sky"
               />
               <SnapshotStat
                 icon={<Activity className="h-4 w-4" />}
-                label="관심도 방향"
-                value={view.directionLabel}
+                label="종합점수 방향 · 7일 전 대비"
+                value={hasWeeklyChange === false ? '비교 자료 없음' : view.directionLabel}
                 tone="slate"
                 valueClassName={change7d > 0 ? 'text-emerald-300' : change7d < 0 ? 'text-red-300' : 'text-slate-300'}
               />
@@ -99,7 +102,7 @@ function ThemePrediction({ themeId, stageKo, change7d }: {
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
             <div className="space-y-1">
               {isFallback ? (
-                <p className="text-[10px] text-amber-300">{view.guidanceLabel}</p>
+                <VerificationSummary themes={[{ id: themeId.toLowerCase() }]} />
               ) : (
                 <>
                   <p className="text-xs text-slate-200">{view.trailingPrecisionLabel}</p>
@@ -117,8 +120,8 @@ function ThemePrediction({ themeId, stageKo, change7d }: {
           </div>
         </div>
 
-        <p className="pt-1 text-center font-mono text-[10px] text-slate-500">
-          이 전망은 관심도 흐름을 해석한 참고 정보입니다
+        <p className="pt-1 text-center font-mono text-xs text-slate-400">
+          {isFallback ? '종합점수 방향은 과거 7일간의 변화입니다.' : '이 전망은 관심도 흐름을 해석한 참고 정보입니다.'}
           <br />
           매수·매도 판단의 근거로 사용하지 마세요
         </p>

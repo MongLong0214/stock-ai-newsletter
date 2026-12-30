@@ -26,13 +26,14 @@ export function buildThemeListResults(params: {
       id: theme.id,
       name: theme.name,
       nameEn: theme.name_en,
-      score: freshnessAdjustedScore,
-      stage,
-      stageKo: getStageKo(stage),
-      change7d: score?.score != null && weekAgoScore?.score != null ? score.score - weekAgoScore.score : 0,
+      observed: score !== null,
+      score: score ? freshnessAdjustedScore : null,
+      stage: score ? stage : null,
+      stageKo: score ? getStageKo(stage) : null,
+      change7d: score?.score != null && weekAgoScore?.score != null ? score.score - weekAgoScore.score : null,
       stockCount: stockCountMap.get(key) ?? 0,
       isReigniting: score?.is_reigniting ?? false,
-      updatedAt: score?.calculated_at ?? new Date().toISOString(),
+      updatedAt: score?.calculated_at ?? null,
     }
   })
 }

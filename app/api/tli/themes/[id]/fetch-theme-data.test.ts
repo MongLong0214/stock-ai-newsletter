@@ -116,7 +116,12 @@ describe('fetchThemeData v4 migration', () => {
     }))
 
     const { fetchThemeData: load } = await import('./fetch-theme-data')
+    const publicData = await load({ id: 'theme-1', thirtyDaysAgo: '2026-03-01' })
+    expect(fetchPublishedComparisonRowsV4).not.toHaveBeenCalled()
+    expect(publicData.comparisonsRes.data).toEqual([])
+
     const result = await load({
+      includeResearchComparisons: true,
       id: 'theme-1',
       thirtyDaysAgo: '2026-03-01',
     })

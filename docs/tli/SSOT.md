@@ -31,6 +31,7 @@
 | **v17** | **2026-10-16** | **GT-B 라벨 일봉 조회 1,000행 잘림 수정** — full 0단계 수집 확대 후 10/06 기준일의 필요 일봉 1,294행이 PostgREST `max_rows=1000`에 잘려 KOSPI가 누락되고 만기 GT-B 717건이 pending으로 적체됨(run 38867652971). 기존 `fetchAllRows`와 `(symbol, trade_date)` 고유 정렬로 전체 일봉을 읽고, 같은 라벨 경로의 테마·비거래일 pending·gta-v2 manifest/child 무제한 조회에도 고유 정렬 페이지네이션을 적용함. GT-B `theme_stocks`·GT-A `interest_metrics` 배치 조회에 `id` 고유 정렬을 추가하고, 예측 채점용 GT-A `theme_labels` 조회도 `id` 정렬 `fetchAllRows`로 전체 페이지를 읽으며 페이지 오류 시 중단함 |
 | **v18** | **2026-10-16** | **TLI 잔여 1,000행 잘림 수정** — 임계값 자동 튜닝은 최근 평가 최대 5,000행을 고유 정렬로 페이지 조회하고, prediction parity·noise/confidence 교정·baseline 보고서의 이력·피처 조회도 기존 `fetchAllRows`로 전체 페이지를 읽으며 조회 오류 시 중단함. parity·튜닝의 연관 배치 조회에 고유 `id` 정렬을 추가하고, 전수 검색에서 확인한 promotion gate 채점 이력·anchor 보고서 관심도·first-spike 보정 및 상태 백필 이력·v4 shadow run·shadow 전환 보고서·B-Abl origin 원천·옵티마이저 이력 덤프도 같은 방식으로 수정함(옵티마이저는 쿼리 배치당 최대 50,000행 유지). 1,000행 이후 데이터 반영·후속 페이지 실패 회귀 테스트 추가 |
 | **v19** | **2026-11-02** | **사건 11 — gta-v2 past 결손 라벨 영구 pending → 10/12 origin ineligible** — DataLab이 0값 날짜(base 10/12)를 응답에서 생략해 past가 4개인 라벨 1건을 클라이언트는 run id를 붙여 `source_gap_sla`로 보냈으나 048 RPC는 past≠5를 grace와 무관하게 거부 → 10/26부터 매 run 실패, warning이라 무음. past 결손+grace 경과는 run id null(RPC의 미도착 경로)로 `source_gap_sla` 확정, grace 경과 라벨의 확정 실패는 critical로 승격. 마이그레이션 없음 |
+| **v20** | **2026-12-30** | 현재 구성 종목·일자별 관측점수 비교, 테마별 검증 현황 도입. 상세 API와 SSR에서 연구 후보 제거. 2027년 휴장일 2건 보완. |
 
 > v16 보완: KOSPI attestation 전용 조회는 요청 시작일~확정 기준일의 원본 응답에 무효 종가 행이 하나라도 있으면 record·attest 없이 critical(`indexFailed=true`)로 처리하되 기존 캐시·종목 수집은 계속한다.
 
@@ -49,9 +50,13 @@
 
 ---
 
-## 0. 30초 요약 (2026-09-02 기준)
+## 0. 30초 요약 (2026-12-30 검증 현황, 개별 사건 수치는 당시 기준)
 
-- **study 시계: clean origin 3개 확정(7/27·8/3·8/24) + 8/31 라벨 pending.** 8/10은 universe 붕괴(30/220)로 **ineligible** — 사건 9. #26 도달 예상 **~2027-02-15**(2027-02-08 설날 휴장으로 1주 추가 지연). study contract `tli-attention-study-v1` lock 7/22, first_origin_date=2026-07-27.
+- **검증 현황**. 7/27부터 적격 20주 중 12/14까지 18주 성숙, 12/21·28은 관측 중이다. 8/10은 부적격이다. 입력 3,474건 중 확정 결과 3,461건, 원천 공백 13건이다. 확정 결과는 실제 예측을 짝지어 검증한 건수나 학습 완료 횟수와 다르다.
+- **관측 비교**. `/themes/compare?ids=<UUID>,<UUID>`에서 2~5개 테마의 7·14·30일 점수를 KST 날짜로 맞춘다. 관측이 없는 날은 보간하지 않는다. 공통 종목은 현재 활성 매핑의 종목 코드 교집합이며 기준 테마와 공유하는 종목 수로 정렬한다. 둘 이상과 전체 교집합은 구분한다. 239개 활성 테마 중 233개에 하나 이상 겹치는 상대가 있다. 이 기능은 사건 8의 과거 사례 추천과 독립적이다.
+- **공개 경계**. 공개 비교 API의 과거 유사도는 항상 null, 공개 상세의 comparisons는 빈 배열이다. `/api/tli/readiness`는 한 연구의 적격·성숙 기준 주에 정확히 연결된 테마별 확정 주 수와 최근 입력 상태만 노출한다. 예측, 결과값, 입력 원문, 내부 식별자는 반환하지 않는다. 공개 판단과 자동 승격에 사용하지 않는다. 목록·비교 API의 미관측 점수와 기준일은 null이며, 실제 0점과 구분한다.
+- **최근 입력**. 12/28 운영 자료에서 239개 중 221개가 주간 입력에 포함됐다. 이 중 191개는 사용 가능하고 30개는 검색량 이력 요건 미달이다. 누락값을 0으로 채우거나 현시점 구성으로 과거를 복원하지 않는다.
+- **일정**. 2027년 5/3과 7/19도 휴장이다. 변경 근거는 [국내 증시 휴장 안내](https://p.tossinvest.com/ko/post?category=52&id=27310&type=notice)이며 실제 라벨 판정에는 관측한 거래일을 쓴다.
 - **clean 판정은 CI 그린이 아니라 `origin-eligibility-v2`(§2)다.** roster 기준 usable coverage ≥70% + expected ⊆ roster + (성숙 후) label accounting 100%·source-gap ≤1%. 판정은 `tli_study_origin_eligibility`(append-only)에 기록되고 dataset/평가기는 eligible origin만 읽는다(판정 없는 origin도 제외 — fail-closed).
 - **DataLab 1,000/일 한도 운영**: 1 full run = 299 요청. 09:00 Vercel dispatch(`/api/cron/tli-datalab` → `datalab-only`)가 먼저 수집하고 이후 run은 동일 요청을 **재사용**한다(9/2 실측 2회차: 재사용 267 / 재요청 32 — 재요청분은 DataLab에 직전 거래일 데이터가 아직 없는 저볼륨 테마로, 신선도 하한 미달분만 다시 받는 정상 동작). DB ledger 상한 900(env로 낮출 수만 있음), 429는 그 요청을 재시도하지 않고 실패로 기록한다(루프는 계속되며 총량은 ledger가 막는다). **수동 full dispatch는 기본 reuse — `datalab_refresh=force`는 남은 한도 확인 후에만.**
 - **TLI v3 재구축 = 완료·배포·축적 국면.** 예측 API는 검증된 champion cycle 전까지 **의도적 empty** (`dataSource:"none"` = 정상). 승격/노출 플래그(`TLI_M1_PROMOTION_ENABLED`·`TLI_M1_REGISTRATION_ENABLED`·`TLI_PREDICTIONS_V3_EXPOSURE_ENABLED`) 전부 미설정 유지.
@@ -79,7 +84,10 @@
 | **2026-08-10** | ✅(퇴화) | **30/220** | **✗ ineligible** | **사건 9** — 크론 지연으로 수집이 18:00 cutoff에 걸쳐 universe가 30으로 붕괴. manifest·라벨은 보존, study 시계에서만 제외 |
 | 2026-08-17 (월) | 스킵 | — | — | 광복절 대체휴일 (`isTradingMonday` 자동 스킵) |
 | 2026-08-24 | ✅ | 195/222 | **✅ #3** | eligible |
-| 2026-08-31 | ✅ | 194/220 | **✅ #4 (pending)** | 라벨 final 전환 9/8경 → 성숙 후 재판정 |
+| 2026-08-31 | ✅ | 194/220 | **✅ #4** | 9/8 확정 193건 |
+| 2026-09-07 ~ 09-28 | ✅ | 주당 186~193 | **✅ #5~8** | 성숙·적격 |
+| 2026-10-12 ~ 12-14 | ✅ | 주당 191~194 | **✅ #9~18** | 성숙·적격 |
+| 2026-12-21, 12-28 | ✅ | 각각 191/221 | 잠정 #19, #20 | 성숙 후 재판정 |
 | 2026-10-05 (월) | 스킵 | — | — | 개천절 대체휴일 — 동일 |
 | 2027-02-08 (월) | 스킵 | — | — | 설날 연휴 |
 | ~2027-02-15 | — | — | #26 | 26 clean origin 도달 예상 (8/10 제외 반영) |

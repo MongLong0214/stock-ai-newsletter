@@ -54,14 +54,14 @@ export function GET() {
           operationId: 'listThemes',
           summary: 'List or search active themes',
           description:
-            'Returns active themes with current score, stage, 7-day change, and stock count. Use optional q parameter to filter by theme name. Sorted alphabetically.',
+            'Returns active themes with current score, stage, 7-day change, and stock count. Use optional q parameter to filter by theme name, stock name or code. Unobserved scores are null. Sorted alphabetically.',
           parameters: [
             {
               name: 'q',
               in: 'query',
               required: false,
               description:
-                'Search query to filter themes by Korean or English name (case-insensitive substring match)',
+                'Search query to filter themes by Korean or English name, constituent name or stock code',
               schema: { type: 'string' },
             },
           ],
@@ -82,7 +82,7 @@ export function GET() {
           operationId: 'getThemeDetail',
           summary: 'Get theme detail by ID',
           description:
-            'Returns detailed information for a single theme including score breakdown, related stocks with prices, recent news articles, similar themes, and timeline data for lifecycle curve visualization.',
+            'Returns detailed information for a single theme including score breakdown, related stocks with prices, recent news articles and timeline data for lifecycle curve visualization.',
           parameters: [
             {
               name: 'id',
@@ -258,7 +258,7 @@ export function GET() {
           operationId: 'compareThemes',
           summary: 'Side-by-side comparison of 2-5 themes',
           description:
-            'Returns detailed comparison of selected themes including scores, stocks, sparklines, pairwise similarity, and overlapping stocks.',
+            'Returns dated scores for 30 calendar days, 7-day sparklines, stocks shared by at least two themes and stocks shared by all. Missing scores are null. Historical similarity is unavailable.',
           parameters: [
             {
               name: 'ids',
@@ -527,16 +527,18 @@ export function GET() {
             id: { type: 'string', format: 'uuid' },
             name: { type: 'string' },
             nameEn: { type: 'string', nullable: true },
-            score: { type: 'number' },
+            observed: { type: 'boolean' },
+            score: { type: 'number', nullable: true },
             stage: {
+              nullable: true,
               type: 'string',
-              enum: ['Emerging', 'Growth', 'Peak', 'Decline', 'Dormant'],
+              enum: ['Emerging', 'Growth', 'Peak', 'Decline', 'Dormant', null],
             },
-            stageKo: { type: 'string' },
-            change7d: { type: 'number' },
+            stageKo: { type: 'string', nullable: true },
+            change7d: { type: 'number', nullable: true },
             stockCount: { type: 'integer' },
             isReigniting: { type: 'boolean' },
-            updatedAt: { type: 'string', format: 'date-time' },
+            updatedAt: { type: 'string', format: 'date', nullable: true },
           },
           required: [
             'id',
@@ -1073,6 +1075,7 @@ export function GET() {
             data: {
               type: 'object',
               properties: {
+                through: { type: 'string', format: 'date' },
                 themes: {
                   type: 'array',
                   items: {
@@ -1081,16 +1084,21 @@ export function GET() {
                       id: { type: 'string', format: 'uuid' },
                       name: { type: 'string' },
                       nameEn: { type: 'string', nullable: true },
-                      score: { type: 'number' },
-                      stage: { type: 'string' },
-                      stageKo: { type: 'string' },
-                      change7d: { type: 'number' },
-                      stockCount: { type: 'integer' },
-                      topStocks: { type: 'array', items: { type: 'string' } },
+                      score: { type: 'number', nullable: true },
+                      stage: { type: 'string', nullable: true },
+                      isReigniting: { type: 'boolean' },
+                      asOf: { type: 'string', format: 'date', nullable: true },
+                      history: {
+                        type: 'array',
+                        items: {
+                          type: 'object',
+                          properties: { date: { type: 'string', format: 'date' }, score: { type: 'number' } },
+                          required: ['date', 'score'],
+                        },
+                      },
                       sparkline: { type: 'array', items: { type: 'number' } },
-                      newsCount7d: { type: 'integer' },
                     },
-                    required: ['id', 'name', 'score', 'stage', 'stageKo', 'change7d', 'stockCount'],
+                    required: ['id', 'name', 'score', 'stage', 'asOf', 'history', 'sparkline', 'isReigniting'],
                   },
                 },
                 pairwiseSimilarity: {
@@ -1100,7 +1108,7 @@ export function GET() {
                     properties: {
                       themeA: { type: 'string', format: 'uuid' },
                       themeB: { type: 'string', format: 'uuid' },
-                      similarity: { type: 'number' },
+                      similarity: { type: 'number', nullable: true, deprecated: true },
                     },
                     required: ['themeA', 'themeB', 'similarity'],
                   },
@@ -1112,9 +1120,16 @@ export function GET() {
                     properties: {
                       symbol: { type: 'string' },
                       name: { type: 'string' },
-                      themes: { type: 'array', items: { type: 'string', format: 'uuid' } },
                     },
-                    required: ['symbol', 'name', 'themes'],
+                    required: ['symbol', 'name'],
+                  },
+                },
+                commonStocks: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: { symbol: { type: 'string' }, name: { type: 'string' } },
+                    required: ['symbol', 'name'],
                   },
                 },
                 warnings: {
@@ -1122,7 +1137,7 @@ export function GET() {
                   items: { type: 'string' },
                 },
               },
-              required: ['themes', 'pairwiseSimilarity', 'overlappingStocks', 'warnings'],
+              required: ['through', 'themes', 'pairwiseSimilarity', 'overlappingStocks', 'commonStocks', 'warnings'],
             },
           },
           required: ['success', 'data'],

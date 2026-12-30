@@ -1,7 +1,7 @@
 import { supabase } from '@/lib/supabase'
-import { apiSuccess, escapeIlike, handleApiError, placeholderResponse, isTableNotFound } from '@/lib/tli/api-utils'
+import { apiSuccess, handleApiError, placeholderResponse, isTableNotFound } from '@/lib/tli/api-utils'
 import { getKSTDateString } from '@/lib/tli/date-utils'
-import { buildScoreMetaMap } from '../scores/ranking/ranking-helpers'
+import { buildScoreMetaMap, SCORE_QUERY_WINDOW_DAYS } from '../scores/ranking/ranking-helpers'
 import { THEME_LIST_SCORE_BATCH_SIZE, buildThemeListResults } from './theme-list-helpers'
 
 // 활성 테마 목록과 현재 생명주기 점수 조회 (배치 쿼리 최적화)
@@ -34,39 +34,10 @@ export async function GET(request: Request) {
       return apiSuccess([])
     }
 
-    let matchedThemeIds = new Set<string>()
-    if (query) {
-      const [stockNameRes, stockSymbolRes] = await Promise.all([
-        supabase
-          .from('theme_stocks')
-          .select('theme_id')
-          .eq('is_active', true)
-          .ilike('name', `%${escapeIlike(query)}%`)
-          .limit(200),
-        supabase
-          .from('theme_stocks')
-          .select('theme_id')
-          .eq('is_active', true)
-          .ilike('symbol', `%${escapeIlike(query)}%`)
-          .limit(200),
-      ])
-
-      const stockSearchError = stockNameRes.error || stockSymbolRes.error
-      if (stockSearchError) {
-        if (!isTableNotFound(stockSearchError)) {
-          throw stockSearchError
-        }
-      } else {
-        matchedThemeIds = new Set(
-          [...(stockNameRes.data || []), ...(stockSymbolRes.data || [])]
-            .map((row) => String(row.theme_id))
-        )
-      }
-    }
-
+    const matchedThemeIds = new Set<string>()
     const themeIds = themes.map((t) => t.id)
     const sevenDaysAgo = getKSTDateString(-7)
-    const ninetyDaysAgo = getKSTDateString(-90)
+    const windowStart = getKSTDateString(-SCORE_QUERY_WINDOW_DAYS)
 
     // 2) 활성 종목 수 배치 쿼리 (.in() 300개 분할 + 1000행 페이지네이션)
     const CHUNK_SIZE = 300
@@ -75,15 +46,23 @@ export async function GET(request: Request) {
       const idChunk = themeIds.slice(ci, ci + CHUNK_SIZE)
       let stocksFrom = 0
       while (true) {
-        const { data, error } = await supabase
-          .from('theme_stocks')
-          .select('theme_id')
+        const source = supabase.from('theme_stocks')
+        const selected = query ? source.select('theme_id, name, symbol') : source.select('theme_id')
+        const { data, error } = await selected
           .in('theme_id', idChunk)
           .eq('is_active', true)
+          .order('id')
           .range(stocksFrom, stocksFrom + 999)
         if (error) throw error
         if (!data?.length) break
         stocksList.push(...data)
+        if (query) {
+          for (const stock of data) {
+            if ('name' in stock && 'symbol' in stock && (String(stock.name).toLowerCase().includes(query) || String(stock.symbol).toLowerCase().includes(query))) {
+              matchedThemeIds.add(stock.theme_id)
+            }
+          }
+        }
         if (data.length < 1000) break
         stocksFrom += 1000
       }
@@ -99,18 +78,18 @@ export async function GET(request: Request) {
       scoreChunks.map(chunk =>
         supabase
           .from('lifecycle_scores')
-          .select('theme_id, score, stage, is_reigniting, calculated_at, components')
+          .select('theme_id, score, stage, is_reigniting, calculated_at')
           .in('theme_id', chunk)
-          .gte('calculated_at', ninetyDaysAgo)
+          .gte('calculated_at', windowStart)
+          .lte('calculated_at', getKSTDateString())
           .order('calculated_at', { ascending: false })
-          .limit(chunk.length * 7)
       )
     )
 
     const scores: Array<{ theme_id: string; score: number; stage: string | null; is_reigniting: boolean; calculated_at: string; components: unknown }> = []
     for (const result of scoreResults) {
       if (result.error) throw result.error
-      if (result.data) scores.push(...(result.data as typeof scores))
+      if (result.data) scores.push(...result.data.map(row => ({ ...row, components: null })))
     }
 
     // 4) 인메모리 맵 구축 (O(n) 단일 패스)
@@ -138,7 +117,7 @@ export async function GET(request: Request) {
         )
       : results
 
-    return apiSuccess(filtered)
+    return apiSuccess(filtered, undefined, 'short')
   } catch (error) {
     return handleApiError(error, '테마 목록을 불러오는데 실패했습니다.')
   }

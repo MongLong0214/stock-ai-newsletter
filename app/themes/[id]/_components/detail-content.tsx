@@ -10,6 +10,7 @@ import Disclaimer from '@/components/tli/disclaimer'
 import { GlassCard } from '@/components/tli/glass-card'
 import ComparisonWorkspace from './comparison-workspace'
 import StockList from './stock-list'
+import { RelatedThemes } from '../../_components/compare-links'
 import ThemePrediction from './theme-prediction'
 import NewsHeadlines from './news-headlines'
 import DetailHeader from './detail-header'
@@ -114,12 +115,15 @@ function DetailContent({ id, initialData }: DetailContentProps) {
           <div className="mb-8">
             <ThemePrediction
               themeId={id}
-              stageKo={theme.score.stageKo}
+              stageKo={theme.score.observed === false ? '관측 없음' : theme.score.stageKo}
+              scoreDate={theme.score.updatedAt}
+              hasWeeklyChange={theme.score.hasWeeklyChange}
               change7d={theme.score.change7d}
             />
           </div>
 
           <div className="mb-6 sm:mb-8">
+            <RelatedThemes themeId={theme.id} />
             <StockList stocks={liveStocks} liveStatus={liveStatus} />
           </div>
 

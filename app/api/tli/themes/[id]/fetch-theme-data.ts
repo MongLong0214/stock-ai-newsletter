@@ -10,6 +10,8 @@ import { fetchPublishedComparisonRowsV4 } from './comparison-v4-reader'
 interface FetchThemeDataParams {
   id: string
   thirtyDaysAgo: string
+  /** 내부 연구용 명시적 요청에서만 과거 후보를 읽는다. */
+  includeResearchComparisons?: boolean
   /** SSR은 service-role을 넘긴다. 기본값은 API 라우트가 쓰던 anon 클라이언트. */
   client?: SupabaseClient
 }
@@ -117,7 +119,9 @@ export async function fetchThemeData(
 ): Promise<FetchThemeDataResult> {
   const { id, thirtyDaysAgo, client = supabase } = params
 
-  const comparisonsPromise = fetchPublishedComparisonRowsV4(id)
+  const comparisonsPromise = params.includeResearchComparisons
+    ? fetchPublishedComparisonRowsV4(id)
+    : Promise.resolve<FetchThemeDataResult['comparisonsRes']>({ data: [], error: null })
 
   const [latestScoreRes, scoresRes, stocksRes, comparisonsRes, newsRes, interestRes, newsArticlesRes, keywordsRes, stockCountRes, newsArticleCountRes] =
     await Promise.all([

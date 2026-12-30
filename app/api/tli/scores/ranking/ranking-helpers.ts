@@ -70,6 +70,7 @@ export async function batchLoadStockData(
           .select('theme_id, name, price_change_pct')
           .in('theme_id', chunk)
           .eq('is_active', true)
+          .order('id')
           .range(from, from + PAGE_SIZE - 1)
         if (error) throw new Error(`theme_stocks batch load failed: ${error.message}`)
         if (!data || data.length === 0) break

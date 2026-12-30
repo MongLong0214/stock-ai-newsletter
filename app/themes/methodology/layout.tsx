@@ -5,7 +5,7 @@ import { generateBreadcrumbSchema } from '@/lib/constants/seo/breadcrumb-schema'
 export const metadata: Metadata = {
   title: '테마 추적 알고리즘 — 점수 산출 과정 공개',
   description:
-    '테마 점수와 방향 전망이 계산되는 과정을 공개합니다. 4가지 점수 요소, 생명주기 5단계 판정, 7일 방향 전망을 투명하게 설명합니다.',
+    '테마 점수를 구성하는 4가지 요소와 생명주기 5단계, 공통 종목 비교와 관심도 전망 검증 기준을 설명합니다.',
   keywords: [
     '테마 추적 알고리즘',
     'TLI 점수',
@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: '테마 추적 알고리즘 — 점수 산출 과정 공개 | StockMatrix',
     description:
-      '테마 점수와 방향 전망 계산 과정을 공개합니다. 4가지 점수 요소, 생명주기 5단계 판정, 7일 방향 전망을 투명하게 설명합니다.',
+      '테마 점수를 구성하는 4가지 요소와 생명주기 5단계, 공통 종목 비교와 관심도 전망 검증 기준을 설명합니다.',
     url: `${siteConfig.domain}/themes/methodology`,
     type: 'article',
     locale: 'ko_KR',
@@ -37,7 +37,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: '테마 추적 알고리즘 — 점수 산출 과정 공개 | StockMatrix',
     description:
-      '테마 점수와 방향 전망 계산 과정을 공개합니다. 4가지 점수 요소, 생명주기 5단계 판정, 7일 방향 전망을 투명하게 설명합니다.',
+      '테마 점수를 구성하는 4가지 요소와 생명주기 5단계, 공통 종목 비교와 관심도 전망 검증 기준을 설명합니다.',
     images: [withOgImageVersion('/themes/methodology/opengraph-image')],
   },
 }
