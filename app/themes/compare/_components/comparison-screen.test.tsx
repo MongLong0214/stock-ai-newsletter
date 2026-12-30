@@ -11,10 +11,12 @@ afterAll(() => vi.unstubAllGlobals())
 const state = vi.hoisted(() => ({
   params: 'ids=a,b',
   prediction: vi.fn(),
+  estimate: vi.fn(),
   readiness: vi.fn(),
   compare: vi.fn(),
   catalog: vi.fn(),
 }))
+vi.mock('@tanstack/react-query', () => ({ useQuery: state.estimate }))
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(state.params) }))
 vi.mock('../../[id]/_services/use-get-theme-prediction', () => ({ useGetThemePrediction: state.prediction }))
 vi.mock('../../_services/use-comparison', () => ({
@@ -107,10 +109,11 @@ describe('비교 첫 화면', () => {
 
 describe('테마 상세에서 예측이 없을 때', () => {
   it.each([null, { pRise: .91, ciLower: .9, ciUpper: .93, abstain: true, abstainReasons: [],
-    phase: null, trailing90d: { n: 0, topSignalPrecision: null } }])('검증 중과 보류 모두 중복 지표와 예측 숫자를 숨긴다', data => {
+    phase: null, trailing90d: { n: 0, topSignalPrecision: null } }])('통계 추정 입력 부족과 명시적 보류 모두 중복 지표와 예측 숫자를 숨긴다', data => {
+    state.estimate.mockReturnValue({ data: { data: null } })
     state.prediction.mockReturnValue({ data, isLoading: false, isError: false })
     const html = renderToStaticMarkup(<ThemePrediction themeId="a" />)
-    expect(html).toContain(data ? '자료 확인 필요' : '검증 중')
+    expect(html).toContain(data ? '자료 확인 필요' : '최근 검색 기록이 부족해요.')
     expect(html).not.toMatch(/%|현재 단계|방향|보합|예상 범위|기다려|대기|상세 안내/)
     expect(state.readiness).not.toHaveBeenCalled()
   })
