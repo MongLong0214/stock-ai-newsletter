@@ -62,14 +62,14 @@ export default function MetricGrid({ theme, themeAge }: MetricGridProps) {
       )}
       <MetricCard
         icon={theme.score.change24h >= 0 ? <ArrowUpRight className="w-4 h-4" /> : <ArrowDownRight className="w-4 h-4" />}
-        label="24H 변화"
-        value={theme.score.hasDailyChange === false || (theme.score.change24h === 0 && theme.lifecycleCurve.length < 2) ? '—' : `${theme.score.change24h >= 0 ? '+' : ''}${theme.score.change24h.toFixed(1)}`}
+        label="전날 대비"
+        value={theme.score.hasDailyChange === false || (theme.score.change24h === 0 && theme.lifecycleCurve.length < 2) ? '—' : `${theme.score.change24h >= 0 ? '+' : ''}${theme.score.change24h}점`}
         color={theme.score.change24h > 0 ? 'emerald' : theme.score.change24h < 0 ? 'red' : 'slate'}
       />
       <MetricCard
         icon={theme.score.change7d >= 0 ? <ArrowUpRight className="w-4 h-4" /> : <ArrowDownRight className="w-4 h-4" />}
-        label="7D 변화"
-        value={theme.score.hasWeeklyChange === false || (theme.score.change7d === 0 && theme.lifecycleCurve.length < 2) ? '—' : `${theme.score.change7d >= 0 ? '+' : ''}${theme.score.change7d.toFixed(1)}`}
+        label="일주일 전 대비"
+        value={theme.score.hasWeeklyChange === false || (theme.score.change7d === 0 && theme.lifecycleCurve.length < 2) ? '—' : `${theme.score.change7d >= 0 ? '+' : ''}${theme.score.change7d}점`}
         color={theme.score.change7d > 0 ? 'emerald' : theme.score.change7d < 0 ? 'red' : 'slate'}
       />
       <MetricCard icon={<BarChart3 className="w-4 h-4" />} label="관련 종목" value={`${theme.stockCount}개`} color="sky" />

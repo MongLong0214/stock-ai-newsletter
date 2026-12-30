@@ -21,7 +21,12 @@ beforeEach(() => {
   vi.clearAllMocks()
   from.mockImplementation((table: string) => {
     const data = table === 'themes' ? themes : table === 'lifecycle_scores'
-      ? [{ theme_id: a, score: 0, calculated_at: '2026-12-29', stage: 'Peak' }]
+      ? [{ theme_id: b, calculated_at: '2026-11-28', score: 50 },
+        { theme_id: a, calculated_at: '2026-11-29', score: 12 },
+        { theme_id: a, score: 0, calculated_at: '2026-12-29', stage: 'Peak',
+          interest_score: 0, news_momentum: 0, volatility_score: 0, activity_score: 0,
+          weights: { interest: .4, news: .3, volatility: .2, activity: .1 }, raw: { private: true },
+        }]
       : [
         ...Array.from({ length: size }, (_, i) => ({ theme_id: a, symbol: String(i), name: String(i) })),
         { theme_id: b, symbol: '0', name: '0' }, { theme_id: b, symbol: '1', name: '1' },
@@ -55,12 +60,16 @@ describe('테마 비교 공개 API', () => {
     expect(data.themes.map((t: { id: string }) => t.id)).toEqual([a, c, b])
     expect(data.themes[0]).toMatchObject({ asOf: '2026-12-29', score: 0, history: [{ date: '2026-12-29', score: 0 }] })
     expect(data.themes[1]).toMatchObject({ asOf: null, score: null, stage: null, history: [] })
+    expect(data.themes[0].factors).toEqual({ interest: 0, news: 0, volatility: 0, activity: 0 })
+    expect(data.themes[0].prior).toEqual([{ date: '2026-11-29', score: 12 }])
+    expect(data.themes[2]).toMatchObject({ asOf: null, history: [], score: null })
+    expect(JSON.stringify(data)).not.toContain('private')
     expect(data.overlappingStocks).toHaveLength(2)
     expect(data.commonStocks).toEqual([{ symbol: '0', name: '0' }])
     expect(data.pairwiseSimilarity).toHaveLength(3)
     expect(data.pairwiseSimilarity.every((p: { similarity: unknown }) => p.similarity === null)).toBe(true)
     expect(filter).toHaveBeenCalledWith('themes', 'is_active', true)
-    expect(filter).toHaveBeenCalledWith('lifecycle_scores', 'calculated_at', '2026-12-01')
+    expect(filter).toHaveBeenCalledWith('lifecycle_scores', 'calculated_at', '2026-11-28')
     expect(filter).toHaveBeenCalledWith('lifecycle_scores', 'calculated_at', '2026-12-30')
     expect(from).not.toHaveBeenCalledWith('theme_comparison_runs_v2')
   })

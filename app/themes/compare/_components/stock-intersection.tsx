@@ -1,65 +1,144 @@
 'use client'
 
 import { useState } from 'react'
-import { GlassCard } from '@/components/tli/glass-card'
+import { ChevronRight, Layers, Search } from 'lucide-react'
+import { describeComposition } from '@/lib/tli/comparison-insights'
 import { stockMemberships, type ComparisonCatalog, type ComparisonTheme } from '@/lib/tli/theme-comparison'
+import { ComparisonDialog } from './comparison-dialog'
 import { LineKey } from './line-key'
 
-export function StockIntersection({ themes, stocks }: { themes: ComparisonTheme[]; stocks: ComparisonCatalog['stocks'] }) {
-  const [filter, setFilter] = useState('shared')
-  const [query, setQuery] = useState('')
-  const members = stockMemberships(themes, stocks)
-  const allCount = members.filter(s => s.indexes.length === themes.length).length
-  const sharedCount = members.filter(s => s.indexes.length >= 2).length
-  const pairs = themes.flatMap((a, i) => themes.slice(i + 1).map((b, j) => ({
-    i, j: i + j + 1, key: `${a.id},${b.id}`, label: `${a.name} + ${b.name}`,
-  })))
-  const pair = pairs.find(p => p.key === filter)
-  const term = query.trim().toLowerCase()
-  const rows = members.filter(({ indexes, symbol, name }) => {
-    if (term && !symbol.toLowerCase().includes(term) && !name.toLowerCase().includes(term)) return false
-    if (pair) return indexes.includes(pair.i) && indexes.includes(pair.j)
-    if (filter === 'any') return true
-    return indexes.length >= (filter === 'all' ? themes.length : 2)
+type Stock = ReturnType<typeof stockMemberships>[number]
+type Group = { id: string; label: string; list: Stock[]; index?: number }
+
+function groupsFor(themes: ComparisonTheme[], members: Stock[], summary: ReturnType<typeof describeComposition>) {
+  const groups: Group[] = [{ id: 'any', label: '전체 종목', list: members }]
+  const { names, incomplete, shared, common } = summary
+  if (incomplete) return groups
+  if (common && common < members.length) {
+    groups.push({ id: 'all', label: themes.length === 2 ? '두 테마 공통' : '모든 테마 공통',
+      list: members.filter(s => s.indexes.length === themes.length) })
+  }
+  if (themes.length > 2 && shared > common && shared < members.length) {
+    groups.push({ id: 'shared', label: '두 곳 이상 공통', list: members.filter(s => s.indexes.length >= 2) })
+  }
+  themes.forEach((_, i) => {
+    if (summary.only[i]) groups.push({ id: 'only-' + i, label: names[i] + '에만', index: i,
+      list: members.filter(s => s.indexes.length === 1 && s.indexes[0] === i) })
   })
+  if (themes.length > 2) {
+    themes.forEach((_, i) => {
+      for (let j = i + 1; j < themes.length; j++) {
+        const list = members.filter(s => s.indexes.includes(i) && s.indexes.includes(j))
+        if (list.length > common) groups.push({ id: 'pair-' + i + '-' + j, label: names[i] + ' + ' + names[j], list })
+      }
+    })
+  }
+  return groups
+}
+
+function StockFinder({ groups, initial, names, onCancel }: {
+  groups: Group[]
+  initial: string
+  names: string[]
+  onCancel: () => void
+}) {
+  const [filter, setFilter] = useState(initial)
+  const [query, setQuery] = useState('')
+  const [limit, setLimit] = useState(30)
+  const group = groups.find(g => g.id === filter) ?? groups[0]
+  const term = query.toLowerCase().replace(/\s+/g, '')
+  const rows = group.list.filter(s => !term || s.symbol.toLowerCase().includes(term)
+    || s.name.toLowerCase().replace(/\s+/g, '').includes(term))
+  const showNames = group.id === 'any' || group.id === 'shared' || group.id.startsWith('pair-')
+
   return (
-    <GlassCard className="space-y-4 p-4 sm:p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-lg font-bold">{filter === 'any' ? '구성 종목' : '공통 종목'} <span aria-live="polite" className="text-emerald-300">{rows.length}개</span></h2>
-        <p className="text-xs text-slate-400">현재 구성 기준 · 종목 코드로 집계</p>
+    <ComparisonDialog title="구성 종목" onCancel={onCancel}>
+      <label className="tc-input">
+        <Search size={18} aria-hidden />
+        <input type="search" value={query} placeholder="종목명 또는 코드 검색…" autoComplete="off" aria-label="종목명 또는 코드 검색"
+          onChange={e => { setQuery(e.target.value); setLimit(30) }} />
+      </label>
+      <div className="flex items-center justify-between gap-3">
+        {groups.length > 1 && (
+          <select aria-label="종목 포함 조건" className="tc-select" value={group.id}
+            onChange={e => { setFilter(e.target.value); setLimit(30) }}>
+            {groups.map(g => <option key={g.id} value={g.id}>{g.label} ({g.list.length})</option>)}
+          </select>
+        )}
+        <span role="status" className={term || groups.length === 1 ? 'shrink-0 text-sm text-slate-400' : 'sr-only'}>
+          {term && '검색 결과 '}{rows.length}종목
+        </span>
       </div>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <select value={filter} onChange={e => setFilter(e.target.value)} aria-label="공통 종목 조건"
-          className="min-h-11 w-full min-w-0 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-100">
-          <option value="shared">{themes.length > 2 ? '둘 이상에 공통' : '두 테마 공통'} ({sharedCount})</option>
-          {themes.length > 2 && <option value="all">모든 테마 공통 ({allCount})</option>}
-          <option value="any">전체 구성 종목 ({members.length})</option>
-          {themes.length > 2 && pairs.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}
-        </select>
-        <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="종목명 또는 코드"
-          aria-label="종목명 또는 코드 검색" className="min-h-11 w-full rounded-xl border border-slate-700 bg-black/40 px-3 text-base text-white" />
-      </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-300">
-        {themes.map((t, i) => <span key={t.id} className="flex items-center gap-2"><LineKey index={i} />{t.name}</span>)}
-      </div>
-      {rows.length > 0 ? (
-        <ul className="max-h-[25rem] divide-y divide-slate-700/50 overflow-y-auto pr-1" aria-label="종목별 포함 테마">
-          {rows.map(({ symbol, name, indexes }) => (
-            <li key={symbol} className="flex items-center justify-between gap-2 py-3">
-              <span className="min-w-0 text-sm">{name} <span className="text-xs text-slate-400">{symbol}</span></span>
-              <span className="flex gap-1 sm:gap-2">
-                {themes.map((theme, i) => (
-                  <span key={theme.id} title={theme.name}>
-                    {indexes.includes(i)
-                      ? <><LineKey index={i} /><span className="sr-only">{theme.name} 포함</span></>
-                      : <span aria-hidden className="inline-flex size-5 items-center justify-center text-slate-600">·</span>}
-                  </span>
-                ))}
-              </span>
+      <div className="tc-results" key={group.id + ':' + term}>
+        <ul aria-label="종목별 포함 테마">
+          {rows.slice(0, limit).map(({ symbol, name, indexes }) => (
+            <li key={symbol} className="tc-stock">
+              <span className="min-w-0 font-medium">{name}<span className="ml-2 text-xs text-slate-400">{symbol}</span></span>
+              {showNames && (
+                <span className="flex flex-wrap justify-end gap-x-3 gap-y-1 text-xs text-slate-300">
+                  {indexes.map(i => <span key={i} className="flex items-center gap-1"><LineKey index={i} />{names[i]}</span>)}
+                </span>
+              )}
             </li>
           ))}
         </ul>
-      ) : <p className="py-6 text-center text-sm text-slate-300">{term ? '검색 결과가 없습니다.' : '이 조건에 맞는 종목이 없습니다.'}</p>}
-    </GlassCard>
+        {!rows.length && <p className="tc-empty">일치하는 종목이 없어요.</p>}
+        {rows.length > limit && <button type="button" className="tc-more" onClick={() => setLimit(limit + 30)}>종목 더 보기</button>}
+      </div>
+    </ComparisonDialog>
+  )
+}
+
+export function StockIntersection({ themes, stocks }: { themes: ComparisonTheme[]; stocks: ComparisonCatalog['stocks'] }) {
+  const [filter, setFilter] = useState<string | null>(null)
+  const members = stockMemberships(themes, stocks)
+  const summary = describeComposition(themes, members)
+  const groups = groupsFor(themes, members, summary)
+  const previews = groups.slice(1).filter(g => !g.id.startsWith('pair-') && g.id !== 'shared')
+  const shared = groups.find(g => g.id === 'shared')
+  if (previews.length < 2 && shared) previews.push(shared)
+  if (!previews.length && members.length) previews.push(groups[0])
+
+  return (
+    <section aria-labelledby="tc-members" className="tc-panel tc-section">
+      <div className="tc-section-top">
+        <h2 id="tc-members" className="tc-label"><Layers size={18} aria-hidden />종목 구성</h2>
+        {groups.length > 1 && (
+          <button type="button" className="tc-find" aria-haspopup="dialog" onClick={() => setFilter('any')}>
+            <Search size={16} aria-hidden /> 전체 검색
+          </button>
+        )}
+      </div>
+      <div className="tc-split">
+        <div>
+          <p className="tc-headline tc-composition">
+            {summary.headline.split(/(\d+종목)/).map((part, i) => i % 2 ? <span className="whitespace-nowrap" key={i}>{part}</span> : part)}
+          </p>
+          {summary.detail && <p className="tc-sub">{summary.detail}</p>}
+        </div>
+        {previews.length > 0 && (
+          <div className="tc-previews">
+            {previews.map(g => (
+              <button type="button" key={g.id} className="tc-preview" aria-haspopup="dialog" onClick={() => setFilter(g.id)}>
+                <span className="flex items-center gap-2 font-medium text-slate-100">
+                  {g.index === undefined ? <Layers size={15} className="shrink-0 text-slate-400" aria-hidden /> : <LineKey index={g.index} />}
+                  {g.label}
+                </span>
+                <span className="tc-examples text-slate-400">
+                  {g.list[0].name}
+                  {g.list.length === 2 ? ', ' + g.list[1].name : g.list.length > 2 && (
+                    <><span className="tc-second">, {g.list[1].name}</span> 등</>
+                  )}
+                </span>
+                <ChevronRight size={17} aria-hidden className="shrink-0 text-slate-400" />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {filter && (
+        <StockFinder groups={groups} initial={filter} names={summary.names} onCancel={() => setFilter(null)} />
+      )}
+    </section>
   )
 }

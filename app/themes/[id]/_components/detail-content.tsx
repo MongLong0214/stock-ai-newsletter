@@ -113,13 +113,7 @@ function DetailContent({ id, initialData }: DetailContentProps) {
           <DetailHeader theme={themeWithLiveStocks} liveStatus={liveStatus} />
 
           <div className="mb-8">
-            <ThemePrediction
-              themeId={id}
-              stageKo={theme.score.observed === false ? '관측 없음' : theme.score.stageKo}
-              scoreDate={theme.score.updatedAt}
-              hasWeeklyChange={theme.score.hasWeeklyChange}
-              change7d={theme.score.change7d}
-            />
+            <ThemePrediction themeId={id} />
           </div>
 
           <div className="mb-6 sm:mb-8">

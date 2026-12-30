@@ -16,24 +16,10 @@ export interface PeakTimingStat {
 export interface PredictionSnapshotCardView {
   readonly statusLabel: string
   readonly probabilityLabel: string
-  readonly ciLabel: string
+  readonly ciLabel: string | null
   readonly trailingPrecisionLabel: string
   readonly phaseLabel: string
   readonly reasonLabel: string | null
-}
-
-export interface PredictionFallbackCardView {
-  readonly statusLabel: string
-  readonly stageLabel: string
-  readonly directionLabel: '상승' | '보합' | '하락'
-  readonly guidanceLabel: string
-}
-
-export type PredictionCardView = PredictionSnapshotCardView | PredictionFallbackCardView
-
-type PredictionFallbackInput = {
-  readonly stageKo: string
-  readonly change7d: number
 }
 
 export function getPredictionSnapshotForPresentation(
@@ -99,46 +85,11 @@ export function getPeakTimingStat(input: {
   }
 }
 
-export function formatPredictionSnapshotCard(
-  snapshot: null,
-  fallback: PredictionFallbackInput,
-): PredictionFallbackCardView
-export function formatPredictionSnapshotCard(
-  snapshot: PredictionApiItem | undefined,
-  fallback: PredictionFallbackInput,
-): PredictionSnapshotCardView
-export function formatPredictionSnapshotCard(
-  snapshot: PredictionApiItem | null | undefined,
-  fallback: PredictionFallbackInput,
-): PredictionCardView
-export function formatPredictionSnapshotCard(
-  snapshot: PredictionApiItem | null | undefined,
-  fallback: PredictionFallbackInput,
-): PredictionCardView {
-  if (snapshot === null) {
-    return {
-      statusLabel: '현재 상태',
-      stageLabel: fallback.stageKo,
-      directionLabel: fallback.change7d > 0 ? '상승' : fallback.change7d < 0 ? '하락' : '보합',
-      guidanceLabel: '상세 안내는 검증 완료 후 제공됩니다',
-    }
-  }
-
-  if (snapshot === undefined) {
-    return {
-      statusLabel: '평가 준비 중',
-      probabilityLabel: '대기',
-      ciLabel: '예상 범위 준비 중',
-      trailingPrecisionLabel: '최근 검증: 아직 표시할 표본이 부족해요',
-      phaseLabel: '준비 중',
-      reasonLabel: null,
-    }
-  }
-
+export function formatPredictionSnapshotCard(snapshot: PredictionApiItem): PredictionSnapshotCardView {
   return {
     statusLabel: snapshot.abstain ? buildAbstainStatus(snapshot.abstainReasons) : '상승 가능성',
-    probabilityLabel: snapshot.pRise === null ? '대기' : formatPercent(snapshot.pRise),
-    ciLabel: formatCi(snapshot),
+    probabilityLabel: snapshot.abstain || snapshot.pRise === null ? '대기' : formatPercent(snapshot.pRise),
+    ciLabel: snapshot.abstain || snapshot.pRise === null ? null : formatCi(snapshot),
     trailingPrecisionLabel: formatTrailingPrecision(snapshot.trailing90d),
     phaseLabel: formatPhase(snapshot.phase),
     reasonLabel: snapshot.abstain ? formatAbstainReasons(snapshot.abstainReasons) : null,
@@ -149,8 +100,8 @@ function formatPercent(value: number): string {
   return `${Math.round(value * 100)}%`
 }
 
-function formatCi(snapshot: PredictionApiItem): string {
-  if (snapshot.ciLower === null || snapshot.ciUpper === null) return '예상 범위 준비 중'
+function formatCi(snapshot: PredictionApiItem): string | null {
+  if (snapshot.ciLower === null || snapshot.ciUpper === null) return null
   return `${formatPercentNumber(snapshot.ciLower)}-${formatPercent(snapshot.ciUpper)}`
 }
 

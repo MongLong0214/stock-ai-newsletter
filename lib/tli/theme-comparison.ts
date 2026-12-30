@@ -4,13 +4,16 @@ export type ComparisonTheme = { id: string; name: string; nameEn: string | null;
 export type ComparisonCatalog = { themes: ComparisonTheme[]; stocks: Record<string, string> }
 export type StockMembership = { theme_id: string; symbol: string; name: string }
 export type ScorePoint = { date: string; score: number }
+export type ScoreFactors = Record<'interest' | 'news' | 'volatility' | 'activity', number>
 export type ComparisonSeries = {
+  factors?: ScoreFactors
   id: string
   score: number | null
   stage: string | null
   isReigniting: boolean
   asOf: string | null
   history: ScorePoint[]
+  prior?: ScorePoint[]
 }
 export type ComparisonData = { themes: ComparisonSeries[]; through: string; warnings: string[] }
 
@@ -70,8 +73,12 @@ export function offsetDate(iso: string, days: number) {
   return date.toISOString().slice(0, 10)
 }
 
-export function alignScores(series: ComparisonSeries[], through: string, span: 7 | 14 | 30) {
-  const maps = series.map(s => new Map(s.history.map(p => [p.date, p.score])))
+export function scorePoints(series: ComparisonSeries) {
+  return [...(series.prior ?? []), ...series.history]
+}
+
+export function alignScores(series: ComparisonSeries[], through: string, span: number) {
+  const maps = series.map(s => new Map(scorePoints(s).map(p => [p.date, p.score])))
   return Array.from({ length: span }, (_, i) => {
     const date = offsetDate(through, i - span + 1)
     return { date, values: maps.map(m => m.get(date) ?? null) }

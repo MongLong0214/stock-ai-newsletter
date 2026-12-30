@@ -1,3 +1,4 @@
+import { weightedFactors } from '@/lib/tli/comparison-insights'
 import { supabase } from '@/lib/supabase'
 import { fetchAllRows } from '@/lib/supabase/paginate'
 import { apiSuccess, apiError, handleApiError, placeholderResponse, UUID_RE } from '@/lib/tli/api-utils'
@@ -36,12 +37,17 @@ export async function GET(request: Request) {
     if (activeIds.length < 2) return apiSuccess(empty, undefined, 'medium')
 
     // 테마별 날짜가 다르므로 전체 행 수를 잘라 최신 점수를 추정하지 않는다.
-    // UNIQUE(theme_id, calculated_at) → 최대 5 × 30행.
+    // UNIQUE(theme_id, calculated_at) → 최대 5 × 33행. 최근 이틀 전 집계의 30일 전 비교까지 포함.
     const [scores, stocks] = await Promise.all([
       supabase.from('lifecycle_scores')
-        .select('theme_id, score, stage, is_reigniting, calculated_at')
+        .select(`
+          theme_id, score, stage, is_reigniting, calculated_at,
+          weights:components->weights, interest_score:components->interest_score,
+          news_momentum:components->news_momentum, volatility_score:components->volatility_score,
+          activity_score:components->activity_score
+        `)
         .in('theme_id', activeIds)
-        .gte('calculated_at', offsetDate(through, -29)).lte('calculated_at', through)
+        .gte('calculated_at', offsetDate(through, -32)).lte('calculated_at', through)
         .order('calculated_at'),
       fetchAllRows<StockMembership>((from, to) =>
         supabase.from('theme_stocks').select('theme_id, symbol, name')
@@ -49,13 +55,17 @@ export async function GET(request: Request) {
     ])
     if (scores.error) throw scores.error
     const catalog = buildCatalog(activeIds.map(id => byId.get(id)!), stocks)
+    const historyStart = offsetDate(through, -29)
     const sevenDays = offsetDate(through, -6)
     const results = catalog.themes.map(({ id, name, nameEn }) => {
-      const rows = (scores.data ?? []).filter(row => row.theme_id === id && Number.isFinite(row.score))
+      const all = (scores.data ?? []).filter(row => row.theme_id === id && Number.isFinite(row.score))
+      const rows = all.filter(row => row.calculated_at >= historyStart)
+      const prior = all.filter(row => row.calculated_at < historyStart).map(row => ({ date: row.calculated_at, score: row.score }))
       const latest = rows.at(-1)
       const history = rows.map(row => ({ date: row.calculated_at, score: row.score }))
       return {
-        id, name, nameEn, history,
+        id, name, nameEn, history, prior,
+        factors: latest ? weightedFactors(latest, latest.score) : undefined,
         asOf: latest?.calculated_at ?? null,
         score: latest?.score ?? null,
         stage: latest?.stage ?? null,
