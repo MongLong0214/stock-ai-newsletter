@@ -37,11 +37,38 @@ const theme = { id: 'theme', keyword_epoch: 1 }
 const cutoff = closeTime(date)
 
 describe('전망 입력의 시점과 출처', () => {
+  it.each([
+    ['2026-12-30', '00:00:00', '2026-12-29'],
+    ['2026-12-30', '09:59:59', '2026-12-29'],
+    ['2026-12-30', '10:00:00', '2026-12-30'],
+    ['2026-12-30', '23:59:59', '2026-12-30'],
+    ['2026-12-31', '07:00:00', '2026-12-30'],
+    ['2027-01-03', '17:00:00', '2026-12-30'],
+    ['2027-01-04', '09:59:59', '2026-12-30'],
+    ['2027-01-04', '10:00:00', '2027-01-04'],
+    ['2027-01-05', '08:30:00', '2027-01-04'],
+  ])('%s %s KST 기준일은 %s이다', (today, time, expected) => {
+    expect(outlookBaseDate(today, Date.parse(today + 'T' + time + '+09:00'))).toBe(expected)
+  })
+  it('새해 첫 거래일 오전에는 그날부터 시작하는 기존 전망의 날짜와 근거를 보존한다', () => {
+    const now = Date.parse('2027-01-04T09:59:59+09:00')
+    const previous = outlookBaseDate('2027-01-04', now)
+    const { input } = fixture()
+    const result = buildBoard(model, previous, [theme], [input], now)
+    expect(result.theme).toMatchObject({
+      observedThrough: '2026-12-29', baseDate: date, startDate: '2027-01-04', endDate: '2027-01-08',
+    })
+    // 전 거래일 18시 이후의 재수집분으로 과거 전망을 수정하지 않는다.
+    const late = { ...input, completed_at: '2026-12-30T18:00:01+09:00' }
+    expect(buildBoard(model, previous, [theme], [late], now)).toEqual({})
+    const afterUpdate = Date.parse('2027-01-04T10:00:00+09:00')
+    const current = outlookBaseDate('2027-01-04', afterUpdate)
+    expect(buildBoard(model, current, [theme], [input], afterUpdate)).toEqual({})
+  })
   it('연말 휴장과 주말에도 마지막 거래일 이후 정확히 5거래일을 본다', () => {
     for (const day of ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']) {
-      expect(outlookBaseDate(day)).toBe(date)
+      expect(outlookBaseDate(day, closeTime(day))).toBe(date)
     }
-    expect(outlookBaseDate('2027-01-04')).toBe('2027-01-04')
     const { theme: result } = buildBoard(model, date, [theme], [fixture().input], cutoff)
     expect(result).toMatchObject({
       startDate: '2027-01-04', endDate: '2027-01-08', observedThrough: '2026-12-29',
