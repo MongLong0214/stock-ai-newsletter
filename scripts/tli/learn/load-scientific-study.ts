@@ -77,12 +77,29 @@ export function createReplaySource(asOfCutoff: string): ReplaySource {
   return {
     readDataset: () => loadConfirmatoryDataset({ studyContractId: STUDY_ID, asOfCutoff }),
     readSchedule: () => eligibleSchedule(asOfCutoff),
-    readBatch: studyOriginManifestId => loadFrozenConfirmatoryInputs({ studyOriginManifestId }, source),
+    async readBatch(studyOriginManifestId) {
+      const batch = await loadFrozenConfirmatoryInputs({ studyOriginManifestId }, source)
+      console.info('주간 입력 확인', batch.originDate, batch.inputs.length + '건')
+      return batch
+    },
   }
 }
 
 export function retryRead<T>(fn: () => Promise<T>, context: string) {
-  return withRetry(fn, 3, context, { shouldRetry: isTransientNetworkError })
+  return withRetry(async () => {
+    try {
+      return await fn()
+    } catch (error) {
+      // PostgREST often throws a plain object. Never put its details, URLs or row data in the log.
+      const rawCode = error && typeof error === 'object' && 'code' in error ? error.code : undefined
+      const code = typeof rawCode === 'string' && /^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(rawCode) ? rawCode : null
+      const transient = isTransientNetworkError(error) || code === '57014' || code === 'PGRST003'
+        || (code !== null && /^(?:08...|53...|57P0[123])$/.test(code))
+      if (!transient && error instanceof Error && !code) throw error
+      const reason = code ?? (transient ? 'network timeout' : 'unexpected database response')
+      throw Object.assign(new Error(context + ' · ' + reason), { retryableRead: transient })
+    }
+  }, 3, context, { shouldRetry: e => e instanceof Error && 'retryableRead' in e && e.retryableRead === true })
 }
 
 // A name-based replay seed, independent of outcomes, distinct from any registered cycle.

@@ -5,7 +5,8 @@ import type { ScientificReplay } from '../learn/load-scientific-study'
 import type { runScientificM1OfflineEvaluation } from '../learn/run-scientific-m1-eval'
 import { replayWeeklyPaths } from '../research/evaluate-weekly-paths'
 import { evaluateWeeklyReplay, weeklyFloor, weeklySummary } from '../research/weekly-evaluation'
-import { indexWeeklyOutcomes, loadWeeklyPanel } from '../research/weekly-replay-source'
+import { supabaseAdmin } from '../shared/supabase-admin'
+import { indexWeeklyOutcomes, loadWeeklyPanel, readWeeklyRuns } from '../research/weekly-replay-source'
 
 function synthetic(n = 18) {
   const origins = Array.from({ length: n }, (_, i) => {
@@ -68,7 +69,13 @@ describe('weekly retrospective diagnostics', () => {
     expect(result.patterns?.d20?.delta).toBeGreaterThan(0)
     expect(result.patterns?.weeks[8].scored).toBe(0)
     expect(result.patterns?.weeks[9].scored).toBe(12)
-    expect(weeklySummary(result)).toContain('4/13')
+    const summary = weeklySummary({ ...result, episodes: {
+      cutoff: '2026-12-24', minimumCompleted: 50, closed: 25, observed: 20, supported: 17, distinctThemes: 14, audited: 3,
+    } })
+    expect(summary).toContain('4/13')
+    expect(summary).toContain('정점 근거 일치 17건(14개 테마)')
+    expect(summary).toContain('감사 통과 3건')
+    expect(summary).toContain('사용 가능 216건')
     expect(JSON.stringify(result)).not.toMatch(/themeId|prediction|featureInputs|newsObservations|labelSourceRunId/)
     expect(weeklySummary({ purpose: 'cycle_protected' })).toContain('건너뛰었습니다')
   })
@@ -82,6 +89,47 @@ describe('weekly retrospective diagnostics', () => {
     expect(replayWeeklyPaths(delayed).peakWithin2).toBeNull()
     const bad = { ...panel, samples: panel.samples.map(s => ({ ...s, path: { ...s.path!, dates: s.dates } })) }
     expect(() => replayWeeklyPaths(bad)).toThrow('T+1..20')
+  })
+
+  it('reads only frozen groups in bounded batches and reattaches points to their original runs', async () => {
+    const hashes = Array.from({ length: 51 }, (_, i) => 'hash' + i)
+    const days = getKoreanTradingDateWindow({ baseDate: '2026-01-05', startOffset: 1, endOffset: 20 })
+    const asOf = '2026-12-24T09:00:00.000Z'
+    const requested: string[][] = []
+    const source = vi.spyOn(supabaseAdmin, 'from').mockImplementation((table: string) => {
+      let batch: string[] = []
+      return {
+        select(columns: string) { expect(columns).not.toContain('('); return this },
+        eq() { return this }, gte() { return this }, lte() { return this }, order() { return this },
+        in(key: string, ids: string[]) {
+          expect(key).toBe(table === 'tli_collection_runs' ? 'keyword_group_hash' : 'collection_run_id')
+          batch = ids
+          requested.push(ids)
+          return this
+        },
+        async range() {
+          return { error: null, data: table === 'tli_collection_runs'
+            ? batch.map(hash => ({ keyword_group_hash: hash, id: 'run-' + hash, completed_at: asOf }))
+            : [...batch].reverse().flatMap(id => days.map(day => ({
+              collection_run_id: id, theme_id: 'theme-' + id, trading_date: day, keyword_epoch: 1, normalized: 12,
+            }))) }
+        },
+      } as unknown as ReturnType<typeof supabaseAdmin.from>
+    })
+    try {
+      expect(await readWeeklyRuns(days[0], days[19], asOf, [])).toHaveLength(0)
+      expect(source).not.toHaveBeenCalled()
+      const rows = await readWeeklyRuns(days[0], days[19], asOf, [...hashes, hashes[0]])
+      expect(requested.map(r => r.length)).toEqual([48, 3, 40, 11])
+      expect(rows).toHaveLength(51)
+      for (const row of rows) {
+        expect(row.points).toHaveLength(20)
+        expect(row.points.every(p => p.theme_id === 'theme-' + row.id)).toBe(true)
+      }
+      expect(indexWeeklyOutcomes(rows, days, asOf).size).toBe(51)
+    } finally {
+      source.mockRestore()
+    }
   })
 
   it('does not reconstruct gaps or change the keyword epoch by looking for a better response', async () => {

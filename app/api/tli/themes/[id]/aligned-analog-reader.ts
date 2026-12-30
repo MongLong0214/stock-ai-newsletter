@@ -2,7 +2,8 @@ import { getServerSupabaseClient } from '@/lib/supabase/server-client'
 import { isCalendarDay } from '@/lib/tli/date-utils'
 import { shouldAbstain } from '@/lib/tli/forecast/evidence-quality'
 import { ABSTENTION_THRESHOLDS } from '@/lib/tli/forecast/types'
-import type { AnalogCandidatesV1, EpisodeRegistryV1, LabelTableV1, QuerySnapshotV1 } from '@/lib/tli/analog/types'
+import { isAuditedHistory, type ObservedEpisode as Episode, type AuditedLabel as Label } from '@/lib/tli/analog/completed-episode'
+import type { AnalogCandidatesV1, QuerySnapshotV1 } from '@/lib/tli/analog/types'
 
 export interface AnalogCandidateServingRow {
   id: string
@@ -37,8 +38,6 @@ type Snapshot = Pick<QuerySnapshotV1, 'id' | 'theme_id' | 'episode_id' | 'snapsh
   | 'reconstruction_status' | 'days_since_episode_start'>
 type Candidate = AnalogCandidateServingRow & Pick<AnalogCandidatesV1, 'is_future_aligned' | 'retrieval_surface'
   | 'reranker_version' | 'query_theme_id' | 'query_snapshot_id'>
-type Episode = Pick<EpisodeRegistryV1, 'id' | 'theme_id' | 'is_active' | 'episode_end' | 'boundary_source_end' | 'boundary_source_start'>
-type Label = Pick<LabelTableV1, 'episode_id' | 'theme_id' | 'source_data_cutoff' | 'is_completed' | 'is_promotion_eligible'>
 type Evidence = AnalogEvidenceServingRow & { query_snapshot_id: string; query_theme_id: string }
 
 const limit = ABSTENTION_THRESHOLDS.minAnalogSupport
@@ -58,7 +57,7 @@ export function validateAlignedAnalogs(snapshot: Snapshot, candidates: Candidate
   const labelByEpisodeId = new Map(labels.map(l => [l.episode_id, l]))
   const total = candidates.reduce((sum, c) => sum + c.similarity_score, 0)
 
-  if (episodeById.size !== limit || labelByEpisodeId.size !== limit || !(total > 0)) return null
+  if (episodes.length !== limit || labels.length !== limit || episodeById.size !== limit || labelByEpisodeId.size !== limit || !(total > 0)) return null
   for (const [index, c] of candidates.entries()) {
     const episode = episodeById.get(c.candidate_episode_id)
     const label = labelByEpisodeId.get(c.candidate_episode_id)
@@ -69,12 +68,7 @@ export function validateAlignedAnalogs(snapshot: Snapshot, candidates: Candidate
       || c.candidate_theme_id === snapshot.theme_id || c.candidate_episode_id === snapshot.episode_id
       || c.rank !== index + 1 || !unit(c.similarity_score) || c.similarity_score === 0
       || c.similarity_score / total > ABSTENTION_THRESHOLDS.maxTop1AnalogWeight) return null
-    if (!episode || episode.is_active !== false || episode.theme_id !== c.candidate_theme_id
-      || episode.boundary_source_start !== 'observed' || episode.boundary_source_end !== 'observed'
-      || !episode.episode_end || !isCalendarDay(episode.episode_end) || episode.episode_end >= cutoff
-      || !label?.is_completed || !label.is_promotion_eligible || label.theme_id !== c.candidate_theme_id
-      || !isCalendarDay(label.source_data_cutoff) || label.source_data_cutoff < episode.episode_end
-      || label.source_data_cutoff >= cutoff) return null
+    if (!episode || episode.theme_id !== c.candidate_theme_id || !isAuditedHistory(episode, label, cutoff)) return null
     const path = row?.analog_future_path_summary
     if (!row || row.query_snapshot_id !== snapshot.id || row.query_theme_id !== snapshot.theme_id
       || row.candidate_episode_id !== c.candidate_episode_id
@@ -123,10 +117,10 @@ export async function loadAlignedAnalogs(themeId: string) {
       .eq('query_snapshot_id', snapshot.id)
       .in('candidate_id', candidates.map(c => c.id)),
     db.from('episode_registry_v1')
-      .select('id, theme_id, is_active, episode_end, boundary_source_start, boundary_source_end')
+      .select('id, theme_id, is_active, episode_start, episode_end, primary_peak_date, boundary_source_start, boundary_source_end')
       .in('id', episodeIds),
     db.from('label_table_v1')
-      .select('episode_id, theme_id, source_data_cutoff, is_completed, is_promotion_eligible')
+      .select('episode_id, theme_id, source_data_cutoff, is_completed, is_promotion_eligible, peak_date, boundary_source')
       .in('episode_id', episodeIds),
   ])
   const readError = evidence.error ?? episodes.error ?? labels.error

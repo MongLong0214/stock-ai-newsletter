@@ -8,6 +8,7 @@ import {
   type CorpusEpisode,
   type RetrievalCandidate,
 } from '@/lib/tli/analog/baselines'
+import { isClosedBefore } from '@/lib/tli/analog/completed-episode'
 import { classifySectorProfile, extractFeatures, type ThemeFeatures } from '@/lib/tli/comparison/features'
 import { normalizeTimeline, normalizeValues, resampleCurve } from '@/lib/tli/comparison/timeline'
 import { keywordJaccard } from '@/lib/tli/comparison/similarity'
@@ -336,17 +337,8 @@ export function selectCandidateEpisodeCorpus(input: {
   currentThemeId: string
   cutoff: string
 }) {
-  if (!isCalendarDay(input.cutoff)) return []
-  return input.completedEpisodes.filter(episode => {
-    const { episode_start: start, episode_end: end, primary_peak_date: peak } = episode
-    if (episode.is_active || episode.theme_id === input.currentThemeId || !end
-      || !isCalendarDay(start) || !isCalendarDay(end) || start >= end || end >= input.cutoff
-      || !peak || !isCalendarDay(peak) || peak < start || peak > end) return false
-    const label = input.labelsByEpisodeId.get(episode.id)
-    return label?.is_completed && label.episode_id === episode.id && label.theme_id === episode.theme_id
-      && label.peak_date === peak && isCalendarDay(label.source_data_cutoff)
-      && label.source_data_cutoff >= end && label.source_data_cutoff < input.cutoff
-  })
+  return input.completedEpisodes.filter(episode => episode.theme_id !== input.currentThemeId
+    && isClosedBefore(episode, input.labelsByEpisodeId.get(episode.id), input.cutoff))
 }
 
 export function buildRetrievalReason(input: {

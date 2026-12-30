@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { assembleScientificReplay, type ReplaySource } from '../load-scientific-study'
+import { assembleScientificReplay, retryRead, type ReplaySource } from '../load-scientific-study'
 import { buildScientificM1EvaluationPlan } from '../offline-eval-scientific-m1'
 import { buildScientificM1Fixture } from './offline-eval-scientific-m1-fixture'
 
@@ -39,6 +39,38 @@ function fixture() {
 }
 
 describe('automatic offline study assembly', () => {
+  it.each([
+    { code: '57014', message: '' }, { code: 'PGRST003' }, { message: 'TypeError: fetch failed' },
+    new Error('socket closed', { cause: { code: 'ECONNRESET' } }),
+  ])('retries a temporary read and reports only the safe code or category', async error => {
+    vi.useFakeTimers()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const read = vi.fn().mockRejectedValueOnce(error).mockRejectedValueOnce(error).mockResolvedValue(42)
+      const result = retryRead(read, 'weekly inputs')
+      await vi.runAllTimersAsync()
+      expect(await result).toBe(42)
+      expect(read).toHaveBeenCalledTimes(3)
+      expect(log).toHaveBeenCalledTimes(2)
+      expect(JSON.stringify(log.mock.calls)).not.toMatch(/object Object|TypeError|socket closed/)
+    } finally {
+      log.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('stops on bad schemas and constraints, without logging response details', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const read = vi.fn().mockRejectedValue({ code: '42703', message: 'private data', details: 'raw input' })
+      await expect(retryRead(read, 'weekly points')).rejects.toThrow('weekly points · 42703')
+      expect(read).toHaveBeenCalledTimes(1)
+      expect(JSON.stringify(log.mock.calls)).not.toMatch(/private data|raw input|object Object/)
+    } finally {
+      log.mockRestore()
+    }
+  })
+
   it('uses one frozen batch per origin and the exact final label set, with deterministic seed and split', async () => {
     const { run, source, dataset } = fixture()
     const a = await run()

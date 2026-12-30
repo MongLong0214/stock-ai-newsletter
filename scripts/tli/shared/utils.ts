@@ -8,8 +8,13 @@ export function sleep(ms: number) {
 const TRANSIENT_NETWORK_ERROR =
   /fetch failed|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|socket hang up|timeout/i
 
-export const isTransientNetworkError = (error: unknown): boolean =>
-  TRANSIENT_NETWORK_ERROR.test(error instanceof Error ? error.message : String(error))
+export function isTransientNetworkError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return TRANSIENT_NETWORK_ERROR.test(String(error))
+  // Supabase can return a plain { message, code }. Node fetch may put the cause on the Error.
+  const { message, code, cause } = error as { message?: unknown; code?: unknown; cause?: unknown }
+  const reason = cause && typeof cause === 'object' && 'code' in cause ? cause.code : null
+  return [message, code, reason].some(value => typeof value === 'string' && TRANSIENT_NETWORK_ERROR.test(value))
+}
 
 /** 재시도 로직이 포함된 API 호출 래퍼 */
 export async function withRetry<T>(

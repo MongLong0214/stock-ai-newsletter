@@ -7,26 +7,50 @@ import { REPLAY_KEYWORD_EPOCH, retryRead, type ScientificReplay } from '@/script
 import { supabaseAdmin } from '@/scripts/tli/shared/supabase-admin'
 import type { PathPanel, WeeklyPath } from './evaluate-weekly-paths'
 
-const runSchema = z.object({
-  id: z.string(), keyword_group_hash: z.string().nullable(),
-  completed_at: z.iso.datetime({ offset: true }),
-  points: z.array(z.object({
-    theme_id: z.string(), keyword_epoch: z.number().int(), trading_date: z.iso.date(),
-    normalized: z.number().finite().min(0).max(100),
-  })),
+const runHead = z.object({
+  id: z.string().min(1), keyword_group_hash: z.string().min(1), completed_at: z.iso.datetime({ offset: true }),
 })
+const point = z.object({
+  collection_run_id: z.string().min(1), theme_id: z.string().min(1), keyword_epoch: z.number().int(),
+  trading_date: z.iso.date(), normalized: z.number().finite().min(0).max(100),
+})
+type ObservedRun = z.infer<typeof runHead> & { points: Omit<z.infer<typeof point>, 'collection_run_id'>[] }
+export type PathReader = (
+  start: string, end: string, asOf: string, hashes: readonly string[],
+) => Promise<readonly ObservedRun[]>
 
-type ObservedRun = z.infer<typeof runSchema>
-export type PathReader = (start: string, end: string, asOf: string) => Promise<readonly ObservedRun[]>
-
-const readRuns: PathReader = async (start, end, asOf) => {
-  // One immutable response per theme. Never splice overlapping normalized series.
-  const rows = await fetchAllRows((from, to) => supabaseAdmin.from('tli_collection_runs')
-    .select('id,keyword_group_hash,completed_at,points:tli_interest_observations(theme_id,keyword_epoch,trading_date,normalized)')
-    .eq('source', 'naver_datalab').eq('status', 'complete').eq('contract_version', 'tli-interest-v1')
-    .eq('request_window_start', start).eq('request_window_end', end)
-    .lte('completed_at', asOf).order('completed_at').order('id').range(from, to))
-  return runSchema.array().parse(rows)
+/** The same hash stays in one sorted batch. Only the exact, immutable run IDs supply its points. */
+export const readWeeklyRuns: PathReader = async (start, end, asOf, hashes) => {
+  const runs = new Map<string, ObservedRun>()
+  // Bound both URL size and the index scan on source/status/group/date (migration 046).
+  const groups = [...new Set(hashes)]
+  for (let i = 0; i < groups.length; i += 48) {
+    const batch = groups.slice(i, i + 48)
+    const rows = await retryRead(() => fetchAllRows((from, to) => supabaseAdmin.from('tli_collection_runs')
+      .select('id,keyword_group_hash,completed_at')
+      .eq('source', 'naver_datalab').eq('status', 'complete').eq('contract_version', 'tli-interest-v1')
+      .in('keyword_group_hash', batch).gte('source_max_date', start).lte('source_max_date', end)
+      .eq('request_window_start', start).eq('request_window_end', end)
+      .lte('completed_at', asOf).order('completed_at').order('id').range(from, to)), 'weekly runs ' + start)
+    for (const row of runHead.array().parse(rows)) {
+      if (!batch.includes(row.keyword_group_hash) || runs.has(row.id)) throw new Error('weekly run key mismatch')
+      runs.set(row.id, { ...row, points: [] })
+    }
+  }
+  const ids = [...runs.keys()]
+  for (let i = 0; i < ids.length; i += 40) {
+    const batch = ids.slice(i, i + 40)
+    const rows = await retryRead(() => fetchAllRows((from, to) => supabaseAdmin.from('tli_interest_observations')
+      .select('collection_run_id,theme_id,keyword_epoch,trading_date,normalized')
+      .in('collection_run_id', batch).order('collection_run_id').order('theme_id').order('trading_date')
+      .range(from, to)), 'weekly points ' + start)
+    for (const { collection_run_id: id, ...p } of point.array().parse(rows)) {
+      const run = runs.get(id)
+      if (!run || !batch.includes(id)) throw new Error('weekly point key mismatch')
+      run.points.push(p)
+    }
+  }
+  return [...runs.values()]
 }
 
 export function indexWeeklyOutcomes(rows: readonly ObservedRun[], days: readonly string[], asOf: string) {
@@ -49,7 +73,7 @@ export function indexWeeklyOutcomes(rows: readonly ObservedRun[], days: readonly
 
 const phaseSlot = CONFIRMATORY_FEATURE_NAMES.indexOf('babl_phase_signal')
 
-export async function loadWeeklyPanel(replay: ScientificReplay, read: PathReader = readRuns) {
+export async function loadWeeklyPanel(replay: ScientificReplay, read: PathReader = readWeeklyRuns) {
   const { featureInputs, dataset: { rows, manifest } } = replay.study
   const asOf = manifest.as_of_cutoff
   const outcomes = new Map<string, Map<string, WeeklyPath | null>>()
@@ -57,7 +81,10 @@ export async function loadWeeklyPanel(replay: ScientificReplay, read: PathReader
   for (const o of replay.schedule) {
     const days = getKoreanTradingDateWindow({ baseDate: o.originDate, startOffset: 1, endOffset: 20 })
     if (today <= days[19]) continue
-    const runs = await retryRead(() => read(days[0], days[19], asOf), 'weekly outcome ' + o.originDate)
+    const hashes = featureInputs.filter(f => f.baseDate === o.originDate)
+      .flatMap(f => f.newsObservations[0] ? [f.newsObservations[0].queryHash] : [])
+    const runs = await read(days[0], days[19], asOf, hashes)
+    console.info('20거래일 응답 확인', o.originDate, runs.length + '건')
     outcomes.set(o.originDate, indexWeeklyOutcomes(runs, days, asOf))
   }
 

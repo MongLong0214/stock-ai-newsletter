@@ -3,6 +3,7 @@ import {
 } from '@/lib/tli/eval/walk-forward'
 import type { ScientificReplay } from '@/scripts/tli/learn/load-scientific-study'
 import { runScientificM1OfflineEvaluation } from '@/scripts/tli/learn/run-scientific-m1-eval'
+import type { EpisodeCoverage } from './weekly-episode-coverage'
 import { replayInterestPrecision } from './evaluate-interest-precision'
 import { replayWeeklyPaths, type PathPanel } from './evaluate-weekly-paths'
 import type { loadWeeklyPanel } from './weekly-replay-source'
@@ -71,12 +72,14 @@ export function evaluateWeeklyReplay(
   }
 }
 
-export type WeeklyReport = ReturnType<typeof evaluateWeeklyReplay> | { purpose: 'cycle_protected' }
+export type WeeklyReport =
+  | (ReturnType<typeof evaluateWeeklyReplay> & { episodes?: EpisodeCoverage })
+  | { purpose: 'cycle_protected' }
 
 export function weeklySummary(r: WeeklyReport): string {
   const header = '## TLI 주간 검증'
   if (r.purpose === 'cycle_protected') return header + '\n\n진행 중인 연구의 평가 기간을 보호하기 위해 재학습을 건너뛰었습니다.\n'
-  const { floor: f, precision, patterns, model } = r
+  const { floor: f, precision, patterns, model, episodes, phases, coverage } = r
   const target = f.minimum
   const hit = patterns?.peakWithin2
   const fmt = (n: number) => (n * 100).toFixed(1) + '%'
@@ -85,9 +88,15 @@ export function weeklySummary(r: WeeklyReport): string {
     '- ' + r.lastOrigin + '까지 확정 ' + r.finalLabels + '건, 입력 제외 ' + r.coverage.abstain + '건',
     '- 적격 ' + f.cleanWeeks + '/' + target.cleanWeeks + '주, 독립 검증 ' + f.testWeeks + '/' + target.testWeeks + '주',
     '- 비교 가능 ' + f.testPairs + '/' + target.testPairs + '건, 관심도 10% 이상 상승 ' + f.positives + '/' + target.positives + '건',
+    '- 단계 입력 · 상승 ' + phases.rising + '건, 냉각 ' + phases.cooling + '건, 기타 ' + phases.other + '건, 결측 ' + phases.missing + '건',
     precision && '- 단순 추세 확률 오차(낮을수록 좋음) · 정수 ' + precision.paired.brier.rounded.toFixed(5)
       + ', 소수 ' + precision.paired.brier.normalized.toFixed(5) + ', 단계 ' + precision.paired.brier.phase.toFixed(5),
+    '- 이후 20거래일 경로 · 사용 가능 ' + coverage.usable + '건, 대기 ' + coverage.pending
+      + '건, 응답 없음 ' + coverage.missing + '건, 불완전 ' + coverage.incomplete + '건, 변동 없음 ' + coverage.flat + '건',
     hit && '- 이후 20거래일 최고점 ±2일 적중(' + hit.n + '건) · 유사 사례 5개 ' + fmt(hit.matched) + ', 무작위 기준 ' + fmt(hit.control),
+    episodes && '- 테마 생애 구간 · 종료 ' + episodes.closed + '건, 시작·종료 관측 ' + episodes.observed
+      + '건, 정점 근거 일치 ' + episodes.supported + '건(' + episodes.distinctThemes + '개 테마), 감사 통과 '
+      + episodes.audited + '건. 검증 최소 요건은 완료 구간 ' + episodes.minimumCompleted + '건',
     model.status === 'collecting' ? '- 최소 표본 미달로 정식 모델 평가 대기'
       : '- 오프라인 모델 평가 완료 · 확률 오차 차이 ' + model.deltaBrier.toFixed(5)
         + ', 99% 상한 ' + model.upper99.toFixed(5) + ', 검정력 기준 ' + (model.plannedOrigins ? model.plannedOrigins + '주' : '미달'),
