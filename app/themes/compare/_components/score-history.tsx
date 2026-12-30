@@ -1,79 +1,99 @@
 'use client'
 
-import { useState } from 'react'
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { GlassCard } from '@/components/tli/glass-card'
-import { alignScores, type ComparisonData, type ComparisonTheme } from '@/lib/tli/theme-comparison'
+import { lazy, Suspense, useState } from 'react'
+import Link from 'next/link'
+import { Activity, ArrowUpRight, ChevronDown } from 'lucide-react'
+import { compareScores, type Period } from '@/lib/tli/comparison-insights'
+import type { ComparisonData, ComparisonTheme } from '@/lib/tli/theme-comparison'
 import { colors, LineKey } from './line-key'
 
+const ScoreEvidence = lazy(() => import('./score-evidence'))
 const spans = [7, 14, 30] as const
-const shortDate = (date: string) => date.slice(5).replace('-', '/')
+const dates = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', timeZone: 'UTC' })
+const dateText = (date: string) => dates.format(new Date(date + 'T00:00:00Z'))
 
-export function ScoreHistory({ data, themes }: { data: ComparisonData; themes: ComparisonTheme[] }) {
-  const [span, setSpan] = useState<typeof spans[number]>(30)
-  const rows = alignScores(data.themes, data.through, span)
-  const hasPoints = rows.some(row => row.values.some(v => v !== null))
-
+export function ScoreHistory({ data, themes, period, onPeriod }: {
+  data: ComparisonData
+  themes: ComparisonTheme[]
+  period: Period
+  onPeriod: (d: Period) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const summary = compareScores(themes, data, period)
+  const hasScores = data.themes.some(s => s.history.length)
+  const showFactors = Boolean(summary.asOf && data.themes.every(t => t.factors))
+  const partial = summary.asOf && summary.rows.some(r => r.delta == null)
   return (
-    <GlassCard className="min-w-0 space-y-4 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-bold">종합점수 추이</h2>
-        <div className="flex rounded-xl bg-black/40 p-1" role="group" aria-label="표시 기간">
-          {spans.map(d => (
-            <button type="button" key={d} onClick={() => setSpan(d)} aria-pressed={span === d}
-              className={`min-h-9 rounded-lg px-3 text-sm ${span === d ? 'bg-emerald-400/15 font-semibold text-emerald-300' : 'text-slate-300 hover:text-white'}`}>
-              {d}일
-            </button>
-          ))}
+    <section aria-labelledby="tc-scores" className="tc-panel tc-overview">
+      <div className="tc-section">
+        <div className="tc-section-top">
+          <h2 id="tc-scores" className="tc-label">
+            <Activity size={18} aria-hidden />종합점수
+            {summary.asOf && <time dateTime={summary.asOf} className="tc-date">{dateText(summary.asOf)} 기준</time>}
+          </h2>
+          {hasScores && (
+            <div className="tc-segment" role="group" aria-label="이전 점수와 비교할 기간">
+              {spans.map(d => <button key={d} type="button" aria-pressed={period === d} onClick={() => onPeriod(d)}
+                aria-label={d + '일 전 대비'}>{d === 30 ? '30일' : d / 7 + '주'}</button>)}
+            </div>
+          )}
+        </div>
+        <div className="tc-split">
+          <div aria-live="polite" aria-atomic="true">
+            <p className="tc-headline">
+              {summary.headline.split(/(\d+점)/).map((part, i) => i % 2 ? <em key={i}>{part}</em> : part)}
+            </p>
+            {summary.change && <p className="tc-sub">{summary.change}</p>}
+            {summary.driver && <p className="tc-driver">{summary.driver}</p>}
+            {partial && <p className="tc-sub">{period}일 전 기록이 있는 테마만 변화를 표시했어요.</p>}
+          </div>
+          <ul className="tc-ranking" aria-label={'종합점수와 ' + period + '일 전 대비 변화'}>
+            {summary.rows.map(({ index, series, delta }) => (
+              <li key={series.id}>
+                <Link className="tc-score-row" href={`/themes/${series.id}`} prefetch={false}>
+                  <span className="tc-score-name">
+                    <LineKey index={index} />
+                    <span>{themes[index].name.split(/(?=\()/).map((part, i) =>
+                      i === 0 ? part : <span key={i} className="inline-block">{part}</span>)}</span>
+                    <ArrowUpRight className="shrink-0 text-slate-500" size={14} aria-hidden />
+                  </span>
+                  {!summary.asOf && series.asOf && <span className="text-xs text-slate-400">{dateText(series.asOf)}</span>}
+                  {series.score == null ? <span className="text-sm text-slate-400">기록 없음</span> : (
+                    <>
+                      <strong className="tc-score">{series.score}<span>점</span></strong>
+                      {summary.asOf && (
+                        <span className="tc-delta" data-direction={delta == null ? 'none' : delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat'}>
+                          <span className="sr-only">{period}일 전 대비 </span>
+                          {delta == null ? '—' : delta === 0 ? '유지' : (delta > 0 ? '+' : '−') + Math.abs(delta)}
+                        </span>
+                      )}
+                    </>
+                  )}
+                </Link>
+                {series.score != null && summary.asOf && (
+                  <div className="tc-track" aria-hidden>
+                    <div style={{ width: series.score + '%', background: colors[index] }} />
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
         </div>
       </div>
-      <ul className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-300 sm:text-sm">
-        {themes.map((t, i) => (
-          <li key={t.id} className="flex items-center gap-2">
-            <LineKey index={i} />{t.name}
-            {!rows.some(r => r.values[i] !== null) && <span className="text-amber-200">관측 없음</span>}
-          </li>
-        ))}
-      </ul>
-      {hasPoints ? (
-        <div aria-hidden className="h-60 w-full min-w-0 sm:h-80">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={rows} margin={{ top: 10, bottom: 0, left: 0, right: 16 }}>
-              <CartesianGrid vertical={false} stroke="#334155" strokeDasharray="3 4" />
-              <XAxis dataKey="date" tickFormatter={shortDate} fontSize={11} stroke="#94a3b8" minTickGap={16} interval="preserveStartEnd" />
-              <YAxis domain={[0, 100]} width={32} fontSize={11} stroke="#94a3b8" tickCount={5} />
-              <Tooltip contentStyle={{ backgroundColor: '#020617', border: '1px solid #334155', borderRadius: 12, maxWidth: '65vw', fontSize: 12 }} />
-              {themes.map((theme, i) => (
-                <Line key={theme.id} name={theme.name} dataKey={`values[${i}]`} type="linear" stroke={colors[i]} strokeWidth={2}
-                  dot={{ r: 2.5, strokeWidth: 0, fill: colors[i] }} activeDot={{ r: 4 }} connectNulls={false} isAnimationActive={false} />
-              ))}
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-      ) : <p className="py-10 text-center text-sm text-slate-400">이 기간에는 관측된 점수가 없습니다.</p>}
-      <p className="text-xs leading-relaxed text-slate-400">
-        {rows[0].date} ~ {data.through} (한국 시간) · 기록이 없는 날은 비워 둡니다. 점수는 수익률이 아닙니다.
-      </p>
-      <details>
-        <summary className="w-fit cursor-pointer text-sm text-emerald-300">날짜별 점수 표 보기</summary>
-        <div className="mt-3 max-h-72 overflow-auto">
-          <table className="w-full text-right text-xs tabular-nums text-slate-200">
-            <thead className="sticky top-0 bg-slate-950">
-              <tr><th scope="col" className="p-2 text-left">날짜</th>
-                {themes.map(t => <th key={t.id} scope="col" className="min-w-24 break-keep p-2">{t.name}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {[...rows].reverse().map(({ date, values }) => (
-                <tr key={date} className="border-b border-slate-700/50">
-                  <th scope="row" className="whitespace-nowrap p-2 text-left font-normal text-slate-400">{date}</th>
-                  {values.map((value, i) => <td className="p-2" key={themes[i].id}>{value ?? '—'}</td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </details>
-    </GlassCard>
+      {hasScores && (
+        <>
+          <button type="button" className="tc-toggle" aria-expanded={open} aria-controls="tc-evidence" onClick={() => setOpen(!open)}>
+            {open ? '접기' : showFactors ? '점수 추이와 항목별 점수' : '날짜별 점수 보기'} <ChevronDown size={16} aria-hidden />
+          </button>
+          <div id="tc-evidence" hidden={!open}>
+            {open && (
+              <Suspense fallback={<p role="status" className="p-5 text-center text-sm text-slate-400">점수를 불러오고 있어요</p>}>
+                <ScoreEvidence data={data} themes={themes} end={summary.asOf ?? data.through} period={period} showFactors={showFactors} />
+              </Suspense>
+            )}
+          </div>
+        </>
+      )}
+    </section>
   )
 }

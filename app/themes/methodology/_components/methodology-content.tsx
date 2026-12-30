@@ -349,7 +349,10 @@ function MethodologyContent({ modelPerformance }: MethodologyContentProps) {
                 구성 종목 수가 많은 테마는 공통 종목 수도 커지기 쉽습니다.
               </p>
               <p>
-                최근 7일, 14일 또는 30일의 실제 종합점수를 한국 날짜에 맞춰 보여줍니다.
+                최근 이틀 이내에 모든 테마의 마지막 집계일이 같을 때만 종합점수 순위를 매깁니다.
+                같은 집계일과 정확히 7일, 14일 또는 30일 전의 점수를 비교합니다.
+                두 테마의 항목별 점수는 당시 가중치로 총점이 재현되는 경우에만 표시합니다.
+                가장 큰 기여 차이는 선두 테마가 1점 이상 앞선 단일 항목을 뜻합니다.
                 관측이 빠진 날은 빈칸으로 둡니다. 공통 종목이나 비슷한 과거 점수가 같은 미래 흐름을 보장하지 않습니다.
               </p>
             </GlassCard>
@@ -359,7 +362,7 @@ function MethodologyContent({ modelPerformance }: MethodologyContentProps) {
             <SectionHeader title="관심도 전망 검증" subtitle="현재 점수와 향후 검색 관심도는 따로 확인합니다" />
             <GlassCard className="space-y-4 p-6 text-sm leading-relaxed text-slate-300">
               <p>
-                상세 화면의 종합점수 방향은 표시된 기준일과 7일 전의 점수 차이입니다.
+                상세 화면의 일주일 전 대비 변화는 표시된 기준일과 7일 전의 점수 차이입니다.
                 양쪽 중 하나라도 관측이 없으면 방향을 표시하지 않습니다.
               </p>
               <p>

@@ -3,6 +3,7 @@
 import { motion } from 'framer-motion'
 import { Activity, BookOpen } from 'lucide-react'
 import Link from 'next/link'
+import { CompareLink } from './compare-links'
 import type { ThemeRanking } from '@/lib/tli/types'
 import { formatKoreanDate } from '@/lib/tli/date-utils'
 
@@ -85,19 +86,20 @@ function ThemesHeader({ summary, asOfDate }: ThemesHeaderProps) {
       className="mb-12"
     >
       {/* 타이틀 */}
-      <div className="flex items-center gap-3 mb-3">
+      <div className="flex flex-wrap items-center gap-3 mb-3">
         <div className="h-8 w-1 bg-emerald-500 rounded-full" />
-        <h1 className="text-3xl sm:text-4xl font-black tracking-tight">
+        <h1 className="text-2xl font-bold sm:text-4xl">
           <span className="text-white">테마</span>
           <span className="text-emerald-400 ml-2">트래커</span>
         </h1>
-        <Link
-          href="/themes/methodology"
-          className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-500/20 bg-emerald-500/5 text-emerald-400 text-xs font-medium hover:bg-emerald-500/10 transition-colors"
-        >
-          <BookOpen className="w-3.5 h-3.5" />
-          추적 방식
-        </Link>
+        <div className="ml-auto flex items-center gap-2">
+          <Link href="/themes/methodology" aria-label="추적 방식"
+            className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl text-sm text-slate-300 hover:text-white sm:px-3">
+            <BookOpen size={17} aria-hidden />
+            <span className="hidden sm:inline">추적 방식</span>
+          </Link>
+          <CompareLink />
+        </div>
       </div>
 
       {/* 시장 펄스 인사이트 */}
