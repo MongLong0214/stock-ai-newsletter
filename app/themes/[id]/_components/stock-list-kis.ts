@@ -34,49 +34,22 @@ function isKISPriceSnapshot(data: unknown): data is KISPriceSnapshot {
   const snapshot = data as Record<string, unknown>
   return (
     typeof snapshot.ticker === 'string'
-    && typeof snapshot.currentPrice === 'number' && Number.isFinite(snapshot.currentPrice) && snapshot.currentPrice > 0
-    && typeof snapshot.previousClose === 'number' && Number.isFinite(snapshot.previousClose)
-    && typeof snapshot.changeRate === 'number' && Number.isFinite(snapshot.changeRate)
-    && typeof snapshot.volume === 'number' && Number.isFinite(snapshot.volume) && snapshot.volume >= 0
-    && typeof snapshot.timestamp === 'number' && snapshot.timestamp > 0 && Number.isFinite(new Date(snapshot.timestamp).getTime())
+    && typeof snapshot.currentPrice === 'number'
+    && typeof snapshot.previousClose === 'number'
+    && typeof snapshot.changeRate === 'number'
+    && typeof snapshot.volume === 'number'
+    && typeof snapshot.timestamp === 'number'
   )
 }
 
 export function formatSnapshotTime(timestamp?: number | null) {
-  if (!timestamp || !Number.isFinite(new Date(timestamp).getTime())) return '시간 정보 없음'
+  if (!timestamp) return '시간 정보 없음'
 
   return new Intl.DateTimeFormat('ko-KR', {
     hour: '2-digit',
     minute: '2-digit',
-    hourCycle: 'h23', timeZone: 'Asia/Seoul',
+    hour12: false,
   }).format(new Date(timestamp))
-}
-
-// Ten symbols per request. Keep partial successes and avoid a burst of requests on large themes.
-export async function loadStockPrices(symbols: string[], signal: AbortSignal) {
-  const prices = new Map<string, KISPriceSnapshot>()
-  let cursor = 0
-  async function read() {
-    while (!signal.aborted && cursor < symbols.length) {
-      const chunk = symbols.slice(cursor, cursor + 10)
-      cursor += 10
-      try {
-        const response = await fetch('/api/stock/price?tickers=' + chunk.join(','), { signal })
-        if (!response.ok) continue
-        const data: StockPriceAPIResponse = await response.json()
-        if (!data.success || !data.prices) continue
-        for (const symbol of chunk) {
-          const quote = data.prices[symbol]
-          if (isKISPriceSnapshot(quote) && quote.ticker === symbol) prices.set(symbol, quote)
-        }
-      } catch {
-        // The stored prices on this page remain visible for this batch.
-        if (signal.aborted) return
-      }
-    }
-  }
-  await Promise.all([read(), read()])
-  return prices
 }
 
 export function useKisStockSnapshots(stocks: Array<Pick<ThemeStockItem, 'symbol'>>) {
@@ -98,13 +71,49 @@ export function useKisStockSnapshots(stocks: Array<Pick<ThemeStockItem, 'symbol'
     const controller = new AbortController()
     let active = true
 
-    setLiveSnapshots(new Map())
-    setLiveStatus('loading')
-    void loadStockPrices(stableSymbols, controller.signal).then(prices => {
-      if (!active) return
-      setLiveSnapshots(prices)
-      setLiveStatus(prices.size ? 'success' : 'error')
-    })
+    async function loadLiveSnapshots() {
+      setLiveStatus('loading')
+
+      try {
+        const chunks = Array.from({ length: Math.ceil(stableSymbols.length / 10) }, (_, index) =>
+          stableSymbols.slice(index * 10, index * 10 + 10),
+        )
+
+        const responses = await Promise.all(
+          chunks.map(async (chunk) => {
+            const response = await fetch(`/api/stock/price?tickers=${chunk.join(',')}`, {
+              signal: controller.signal,
+            })
+
+            if (!response.ok) {
+              throw new Error(`KIS snapshot fetch failed: ${response.status}`)
+            }
+
+            const data: StockPriceAPIResponse = await response.json()
+            return data.prices ?? {}
+          }),
+        )
+
+        if (!active) return
+
+        const nextSnapshots = new Map<string, KISPriceSnapshot>()
+        responses.forEach((result) => {
+          Object.entries(result).forEach(([symbol, snapshot]) => {
+            if (isKISPriceSnapshot(snapshot)) {
+              nextSnapshots.set(symbol, snapshot)
+            }
+          })
+        })
+
+        setLiveSnapshots(nextSnapshots)
+        setLiveStatus('success')
+      } catch {
+        if (controller.signal.aborted || !active) return
+        setLiveStatus('error')
+      }
+    }
+
+    void loadLiveSnapshots()
 
     return () => {
       active = false

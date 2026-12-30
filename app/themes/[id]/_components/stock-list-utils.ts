@@ -134,8 +134,6 @@ export function sortStocks(stocks: Stock[], field: SortField, direction: SortDir
 
     const aVal = valMap[field](a)
     const bVal = valMap[field](b)
-    if (!Number.isFinite(aVal)) return Number.isFinite(bVal) ? 1 : 0
-    if (!Number.isFinite(bVal)) return -1
     return direction === 'asc' ? aVal - bVal : bVal - aVal
   })
 }
