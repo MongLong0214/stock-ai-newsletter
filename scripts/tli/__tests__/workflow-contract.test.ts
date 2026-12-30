@@ -313,6 +313,8 @@ describe('tli-weekly-learn.yml contract', () => {
         'scripts/tli/research/run-weekly-replay.ts',
         'scripts/tli/research/weekly-evaluation.ts',
         'scripts/tli/research/weekly-replay-source.ts',
+        'scripts/tli/research/weekly-episode-coverage.ts',
+        'lib/tli/analog/completed-episode.ts',
         'scripts/tli/learn/load-scientific-study.ts',
         'scripts/tli/research/evaluate-weekly-paths.ts',
         'scripts/tli/research/evaluate-interest-precision.ts',

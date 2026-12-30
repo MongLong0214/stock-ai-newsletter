@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { loadScientificReplay, retryRead } from '@/scripts/tli/learn/load-scientific-study'
 import { supabaseAdmin } from '@/scripts/tli/shared/supabase-admin'
 import { evaluateWeeklyReplay, weeklySummary, type WeeklyReport } from './weekly-evaluation'
+import { loadEpisodeCoverage } from './weekly-episode-coverage'
 import { loadWeeklyPanel } from './weekly-replay-source'
 
 async function protectedCycle() {
@@ -18,8 +19,11 @@ async function protectedCycle() {
 
 async function run(): Promise<WeeklyReport> {
   if (await protectedCycle()) return { purpose: 'cycle_protected' }
-  const replay = await loadScientificReplay(new Date().toISOString())
+  const asOf = new Date().toISOString()
+  const replay = await loadScientificReplay(asOf)
+  console.info('확정 자료 확인', replay.schedule.length + '주', replay.study.dataset.rows.length + '건')
   const panel = await loadWeeklyPanel(replay)
+  const episodes = await loadEpisodeCoverage(asOf)
   const dir = mkdtempSync(join(tmpdir(), 'weekly-study-'))
   try {
     if (await protectedCycle()) return { purpose: 'cycle_protected' }
@@ -27,7 +31,7 @@ async function run(): Promise<WeeklyReport> {
     delete process.env.SUPABASE_SERVICE_ROLE_KEY
     delete process.env.NEXT_PUBLIC_SUPABASE_URL
     const report = evaluateWeeklyReplay(replay, panel, dir)
-    return await protectedCycle() ? { purpose: 'cycle_protected' } : report
+    return await protectedCycle() ? { purpose: 'cycle_protected' } : { ...report, episodes }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

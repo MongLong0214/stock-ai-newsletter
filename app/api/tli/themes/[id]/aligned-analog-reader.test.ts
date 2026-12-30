@@ -23,9 +23,11 @@ function fixture(): Parameters<typeof validateAlignedAnalogs> {
     evidence_quality: 'high', evidence_quality_score: 0.9,
   })), candidates.map(c => ({
     id: c.candidate_episode_id, theme_id: c.candidate_theme_id, is_active: false, episode_end: '2026-12-04',
+    episode_start: '2026-11-10', primary_peak_date: '2026-11-15',
     boundary_source_start: 'observed', boundary_source_end: 'observed',
   })), candidates.map(c => ({
     episode_id: c.candidate_episode_id, theme_id: c.candidate_theme_id, source_data_cutoff: '2026-12-08',
+    peak_date: '2026-11-15', boundary_source: 'observed',
     is_completed: true, is_promotion_eligible: true,
   }))]
 }
@@ -54,6 +56,12 @@ describe('shared forecast and historical comparison boundary', () => {
     ['unseen outcome', ([q,,, e]) => { e[0].episode_end = q.source_data_cutoff }],
     ['inferred start', ([,,, e]) => { e[3].boundary_source_start = 'inferred-v1' }],
     ['late completion', ([q,,,, l]) => { l[4].source_data_cutoff = q.source_data_cutoff }],
+    ['invalid start', ([,,, e]) => { e[1].episode_start = '2026-11-31' }],
+    ['peak after close', ([,,, e, l]) => { e[0].primary_peak_date = l[0].peak_date = '2026-12-05' }],
+    ['mismatched peak', ([,,,, l]) => { l[4].peak_date = '2026-11-14' }],
+    ['non-native label', ([,,,, l]) => { l[3].boundary_source = 'imported' }],
+    ['duplicate label', ([,,,, l]) => { l.push(l[0]) }],
+    ['duplicate episode', ([,,, e]) => { e.push(e[0]) }],
     ['unapproved label', ([,,,, l]) => { l[2].is_promotion_eligible = false }],
     ['insufficient support', ([,, r]) => { r[3].analog_support_count = 4 }],
     ['impossible peak', ([,, r]) => { r[4].analog_future_path_summary.peak_day = 25 }],
