@@ -18,8 +18,11 @@ const labelColumns = [
   `outcome:tli_collection_runs!label_source_run_id(${source})`,
 ].join(',')
 
-export function outlookBaseDate(today: string) {
-  return isKoreanTradingDate(today) ? today : addKoreanTradingDays(today, -1)
+// The 09:00 KST collection takes time. Until the daily handoff, today's
+// session is still the first of the previous forecast's five sessions.
+export function outlookBaseDate(today: string, now: number) {
+  const ready = isKoreanTradingDate(today) && now >= Date.parse(today + 'T10:00:00+09:00')
+  return ready ? today : addKoreanTradingDays(today, -1)
 }
 
 async function matureOrigins(client: SupabaseClient, baseDate: string, cutoff: number) {

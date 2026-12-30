@@ -5,8 +5,9 @@ const db = vi.hoisted(() => ({ load: vi.fn(), board: vi.fn() }))
 vi.mock('next/cache', () => ({ unstable_cache: (callback: unknown) => callback }))
 vi.mock('@/lib/supabase', () => ({ isSupabasePlaceholder: false }))
 vi.mock('@/lib/supabase/server-client', () => ({ getServerSupabaseClient: () => ({}) }))
-vi.mock('./load-outlook', () => ({
-  outlookBaseDate: () => '2026-12-30', loadModel: db.load, loadBoard: db.board, loadWeek: vi.fn(),
+vi.mock('./load-outlook', async importOriginal => ({
+  ...await importOriginal<typeof import('./load-outlook')>(),
+  loadModel: db.load, loadBoard: db.board, loadWeek: vi.fn(),
 }))
 
 const theme = 'aaaa1111-1111-4111-8111-111111111111'
@@ -17,6 +18,21 @@ describe('GET /api/tli/search-outlook', () => {
     vi.clearAllMocks()
     db.load.mockResolvedValue({ internal: 'sensitive' })
     db.board.mockResolvedValue({ [theme]: { method: 'search-trend-v1' }, other: { blocked: true } })
+  })
+  it('한국 시각 10시에 기준일과 캐시 키를 함께 바꾼다', async () => {
+    const clock = vi.spyOn(Date, 'now')
+    try {
+      clock.mockReturnValue(Date.parse('2027-01-04T00:59:59Z'))
+      await request()
+      expect(db.load.mock.calls[0][1]).toBe('2026-12-30')
+      expect(db.board.mock.calls[0][1]).toBe('2026-12-30')
+      clock.mockReturnValue(Date.parse('2027-01-04T01:00:00Z'))
+      await request()
+      expect(db.load.mock.calls[1][1]).toBe('2027-01-04')
+      expect(db.board.mock.calls[1][1]).toBe('2027-01-04')
+    } finally {
+      clock.mockRestore()
+    }
   })
   it('잘못된 테마는 DB 조회 전에 거부한다', async () => {
     expect((await request('')).status).toBe(400)

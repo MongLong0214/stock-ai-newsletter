@@ -24,7 +24,7 @@ export async function GET(request: Request) {
   const placeholder = placeholderResponse(null)
   if (placeholder) return placeholder
   try {
-    const date = outlookBaseDate(getKSTDateString())
+    const date = outlookBaseDate(getKSTDateString(), Date.now())
     const model = await readModel(date)
     if (!model) return apiSuccess(null, { reason: 'quality' }, 'short')
     const board = await readBoard(date, model)
