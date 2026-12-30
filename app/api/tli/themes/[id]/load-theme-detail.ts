@@ -4,7 +4,7 @@ import { isTableNotFound } from '@/lib/tli/api-utils'
 import { getKSTDateString } from '@/lib/tli/date-utils'
 import type { ThemeDetail } from '@/lib/tli/types'
 import { fetchThemeData, findCriticalThemeDetailError } from './fetch-theme-data'
-import { buildComparisonResults } from './build-comparisons'
+import { offsetDate } from '@/lib/tli/theme-comparison'
 import { buildThemeDetailResponse } from './build-response'
 
 /**
@@ -33,8 +33,6 @@ export async function loadThemeDetail(
 
   if (!theme) return null
 
-  const oneDayAgo = getKSTDateString(-1)
-  const sevenDaysAgo = getKSTDateString(-7)
   const thirtyDaysAgo = getKSTDateString(-30)
 
   // 2) 병렬 배치 쿼리 (keywords 포함)
@@ -71,7 +69,6 @@ export async function loadThemeDetail(
 
   const allScores = scoresRes.data || []
   const stocks = stocksRes.data || []
-  const comparisons = comparisonsRes.data || []
   const newsList = newsRes.data || []
   const interestList = interestRes.data || []
   // theme_news_articles 테이블 미존재 시 빈 배열 (42P01 graceful fallback)
@@ -86,19 +83,13 @@ export async function loadThemeDetail(
   const latestScoreData = latestScoreRes.data || []
   const latestScore = latestScoreData.length > 0 ? latestScoreData[0] : null
 
-  // 24시간 전 + 7일 전 점수: O(n) 단일 역순 패스 (배열 복사 제거)
-  let dayAgoScore: typeof latestScore = null
-  let weekAgoScore: typeof latestScore = null
-  for (let i = allScores.length - 1; i >= 0; i--) {
-    const dateStr = allScores[i].calculated_at.split('T')[0]
-    if (!dayAgoScore && dateStr <= oneDayAgo) dayAgoScore = allScores[i]
-    if (!weekAgoScore && dateStr <= sevenDaysAgo) weekAgoScore = allScores[i]
-    if (dayAgoScore && weekAgoScore) break
-  }
-
-  // --- 유사 테마: 이름 + lifecycleCurve 배치 조회 ---
-
-  const comparisonResults = await buildComparisonResults(comparisons, client)
+  // 배치 시각이 아닌 최신 관측일을 기준으로 같은 간격의 점수만 비교한다.
+  const observed = latestScore?.calculated_at?.slice(0, 10)
+  const atOffset = (days: number) => observed
+    ? allScores.find(row => row.calculated_at.slice(0, 10) === offsetDate(observed, days)) ?? null
+    : null
+  const dayAgoScore = atOffset(-1)
+  const weekAgoScore = atOffset(-7)
 
   // --- 최종 응답 조합 ---
 
@@ -112,7 +103,7 @@ export async function loadThemeDetail(
     newsCount: newsArticleCount,
     newsArticles,
     keywords,
-    comparisonResults,
+    comparisonResults: [],
     allScores,
     newsList,
     interestList,

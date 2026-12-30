@@ -100,7 +100,10 @@ export function buildThemeDetailResponse(params: BuildThemeDetailParams): ThemeD
       value: latestScore?.score ?? 0,
       stage,
       stageKo: getStageKo(stage),
-      updatedAt: latestScore?.calculated_at ?? new Date().toISOString(),
+      updatedAt: latestScore?.calculated_at ?? '',
+      observed: latestScore?.score != null,
+      hasDailyChange: latestScore?.score != null && dayAgoScore?.score != null,
+      hasWeeklyChange: latestScore?.score != null && weekAgoScore?.score != null,
       change24h: latestScore?.score != null && dayAgoScore?.score != null
         ? latestScore.score - dayAgoScore.score
         : 0,

@@ -85,7 +85,7 @@ ${indicatorBlocks}
 - \`GET /api/tli/themes/{id}\` — 테마 상세 (점수, 관련주, 뉴스)
 - \`GET /api/tli/themes/{id}/history\` — 테마 점수 이력 (기본 30일)
 - \`GET /api/tli/changes?period=1d|7d\` — 일간/주간 점수 변동·단계 전환·신규 부상 테마
-- \`GET /api/tli/compare?ids=uuid1,uuid2,...\` — 2~5개 테마 비교 (점수, 관련주, 스파크라인, 유사도)
+- \`GET /api/tli/compare?ids=uuid1,uuid2,...\` — 2~5개 테마 비교 (날짜별 관측 점수, 두 곳 이상과 전체 공통 종목). 점수가 없으면 null. 과거 유사도는 제공하지 않음
 - \`GET /api/tli/methodology?section=scoring|stages|stabilization|comparison|prediction|dataSources\` — TLI 알고리즘 상세 문서
 - \`GET /api/ai/summary\` — AI 에이전트 최적화 요약 (Top 5 테마 + 시장 개요)
 

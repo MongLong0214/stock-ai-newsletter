@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import AnimatedBackground from '@/components/animated-background'
 import Disclaimer from '@/components/tli/disclaimer'
+import { CompareLink } from './compare-links'
 import ThemesHeader from './themes-header'
 import StatsOverview from './stats-overview'
 import ThemeFilter, { type SortOption } from './theme-filter'
@@ -177,6 +178,11 @@ function ThemesContent({ initialData, asOfDate }: ThemesContentProps) {
           {ranking && (
             <TodaySignals ranking={ranking} asOfDate={asOfDate} />
           )}
+
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/20 bg-slate-900/60 p-4">
+            <p className="text-sm text-slate-200">테마별 점수 추이와 공통 종목을 한눈에 비교하세요.</p>
+            <CompareLink />
+          </div>
 
           <ThemeFilter
             onSearchChange={handleSearchChange}

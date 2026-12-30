@@ -4,8 +4,9 @@ import { fetchApi, formatResult, formatError } from '../fetch-helper.js';
 
 const CONTEXT = `[StockMatrix Theme Comparison]
 Compare 2–5 Korean stock market themes side-by-side.
-Shows each theme's current TLI score, lifecycle stage, 7-day sparkline,
-pairwise similarity (from comparison algorithm), overlapping stocks, and any warnings.
+Shows dated TLI observations, stage, 7-day sparkline and stock membership.
+Missing observations are null. overlappingStocks covers at least two themes,
+commonStocks covers every theme. No historical similarity estimate is published.
 Use when the user asks to compare or contrast multiple themes.`;
 
 export const registerCompareThemes = (server: McpServer): void => {
@@ -13,16 +14,16 @@ export const registerCompareThemes = (server: McpServer): void => {
     'compare_themes',
     {
       title: 'Compare Themes',
-      description: `Compare 2–5 Korean stock market themes side-by-side with lifecycle scores, similarity, and overlapping stocks.
+      description: `Compare 2–5 Korean stock market themes side-by-side with lifecycle scores, daily observations, and overlapping stocks.
 
 Use when the user asks:
 - Compare semiconductor and AI themes
-- How similar are these themes?
-- 반도체 vs AI 테마 비교, 테마 간 유사도
+- Which stocks appear in all these themes?
+- 반도체 vs AI 테마 비교, 공통 종목 확인
 - Which theme is stronger right now?
 - Do these themes share the same stocks?
 
-Returns each theme's score/stage/sparkline, pairwise similarity scores, and overlapping stocks.`,
+Returns dated scores and stocks shared by two or more themes or by all themes.`,
       inputSchema: {
         theme_ids: z
           .array(z.string().uuid())

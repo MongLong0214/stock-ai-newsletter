@@ -93,7 +93,7 @@ const DATA_SOURCES = [
 
 const LIMITATIONS = [
   '네이버 DataLab은 배치당 5개 키워드 제한이 있어, 배치 간 상대값 차이를 보정해도 비교 기준에 한계가 있습니다.',
-  '7일 전망은 방향 참고 신호이며, 실제 성과는 최근 90일 검증 결과에서 확인할 수 있습니다.',
+  '종합점수는 과거 관측을 요약합니다. 향후 검색 관심도는 별도로 검증합니다.',
   '뉴스 모멘텀은 기사 수 기반입니다. 기사 내용의 긍정·부정은 따로 분석하지 않습니다.',
   '데이터 수집 주기에 따라 최신 시장 변화가 즉시 반영되지 않을 수 있습니다.',
 ]
@@ -141,7 +141,7 @@ function MethodologyContent({ modelPerformance }: MethodologyContentProps) {
               테마 추적 알고리즘
             </h1>
             <p className="text-lg text-slate-300 font-light leading-relaxed">
-              테마 점수와 방향 전망이 어떻게 계산되는지 공개합니다
+              테마 점수의 산출 방법과 비교·전망 검증 기준을 설명합니다
             </p>
           </motion.div>
 
@@ -339,87 +339,34 @@ function MethodologyContent({ modelPerformance }: MethodologyContentProps) {
             className="mb-12"
           >
             <SectionHeader
-              title="유사 테마 비교"
-              subtitle="과거에 비슷하게 움직인 테마를 찾습니다"
+              title="테마 비교"
+              subtitle="직접 고른 2~5개 테마를 같은 날짜와 종목 코드로 비교합니다"
             />
-            <GlassCard className="p-6">
-              <div className="space-y-4">
-                <div>
-                  <h3 className="text-sm font-semibold text-white mb-2">요소 패턴 비교</h3>
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    두 테마의 점수 구성 요소(관심도, 뉴스, 변동성, 활동성)를 비교하여
-                    현재 상태의 유사도를 확인하고, 한쪽에서만 비슷해 보이는 경우도 보정합니다.
-                  </p>
-                </div>
-                <div className="h-px bg-white/5" />
-                <div>
-                  <h3 className="text-sm font-semibold text-white mb-2">관심도 곡선 비교</h3>
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    두 테마의 관심도 시계열 곡선 형태를 비교합니다.
-                    값의 거리와 추세 방향을 함께 보며, 최소 14일 이상의 데이터가 있을 때 비교합니다.
-                  </p>
-                </div>
-                <div className="h-px bg-white/5" />
-                <div>
-                  <h3 className="text-sm font-semibold text-white mb-2">키워드 비교</h3>
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    두 테마의 키워드 구성을 비교하여 주제적 유사성을 측정합니다.
-                    공통 키워드 비율과 키워드 가중치를 고려합니다.
-                  </p>
-                </div>
-                <div className="h-px bg-white/5" />
-                <div>
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    유사도 임계값은 자동 튜닝됩니다. 검증 데이터가 축적될수록
-                    실제로 도움이 됐던 비교의 특성을 반영해, 충분히 비슷한 경우만 화면에 보여줍니다.
-                  </p>
-                </div>
-              </div>
+            <GlassCard className="space-y-4 p-6 text-sm leading-relaxed text-slate-300">
+              <p>
+                현재 구성 종목을 종목 코드로 한 번씩 셉니다. 기준 테마와 종목이 많이 겹치는 순서로 보여주며,
+                세 개 이상을 선택하면 두 개 이상에 포함된 종목과 모든 테마에 포함된 종목을 구분할 수 있습니다.
+                구성 종목 수가 많은 테마는 공통 종목 수도 커지기 쉽습니다.
+              </p>
+              <p>
+                최근 7일, 14일 또는 30일의 실제 종합점수를 한국 날짜에 맞춰 보여줍니다.
+                관측이 빠진 날은 빈칸으로 둡니다. 공통 종목이나 비슷한 과거 점수가 같은 미래 흐름을 보장하지 않습니다.
+              </p>
             </GlassCard>
           </motion.section>
 
-          {/* Section 5: 7-Day Forecast */}
-          <motion.section
-            {...FADE_UP}
-            transition={{ duration: 0.5, delay: 0.28 }}
-            className="mb-12"
-          >
-            <SectionHeader
-              title="7일 전망 · 방향 요약"
-              subtitle="복잡한 생명주기 단계를 세 가지 방향으로 읽기 쉽게 정리합니다"
-            />
-            <GlassCard className="p-6">
-              <div className="space-y-4">
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  5개 생명주기 단계를 상승, 과열, 냉각 세 방향으로 묶어
-                  앞으로 약 1주일 동안의 관심도 흐름을 참고 신호로 제공합니다.
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
-                    <h4 className="text-sm font-semibold text-emerald-400 mb-1">상승</h4>
-                    <p className="text-[11px] text-slate-400 mb-2">관심 형성·성장</p>
-                    <p className="text-xs text-slate-300">관심이 증가하는 구간. 실측 지표와 함께 확인하는 시그널입니다.</p>
-                  </div>
-                  <div className="rounded-xl border border-orange-500/20 bg-orange-500/5 p-4">
-                    <h4 className="text-sm font-semibold text-orange-400 mb-1">과열</h4>
-                    <p className="text-[11px] text-slate-400 mb-2">관심 정점</p>
-                    <p className="text-xs text-slate-300">관심이 정점에 달한 구간. 하락 전환 가능성에 주의가 필요합니다.</p>
-                  </div>
-                  <div className="rounded-xl border border-slate-500/20 bg-slate-500/5 p-4">
-                    <h4 className="text-sm font-semibold text-slate-400 mb-1">냉각</h4>
-                    <p className="text-[11px] text-slate-400 mb-2">관심 감소·휴면</p>
-                    <p className="text-xs text-slate-300">관심이 감소하는 구간. 참고 수준의 시그널로 활용하세요.</p>
-                  </div>
-                </div>
-                <div className="p-3 rounded-lg border border-white/5 bg-white/[0.02]">
-                  <p className="text-[11px] text-slate-500 leading-relaxed">
-                    방향 전망의 실제 성과는 최근 90일 검증 결과로 공개합니다.
-                    방향 라벨은 생명주기 상태를 요약한 참고 신호입니다.
-                    시스템의 예측 가능 지평은 약 3~7일이며,
-                    이를 넘어서는 전망은 제공하지 않습니다.
-                  </p>
-                </div>
-              </div>
+          <motion.section {...FADE_UP} transition={{ duration: 0.5, delay: 0.28 }} className="mb-12">
+            <SectionHeader title="관심도 전망 검증" subtitle="현재 점수와 향후 검색 관심도는 따로 확인합니다" />
+            <GlassCard className="space-y-4 p-6 text-sm leading-relaxed text-slate-300">
+              <p>
+                상세 화면의 종합점수 방향은 표시된 기준일과 7일 전의 점수 차이입니다.
+                양쪽 중 하나라도 관측이 없으면 방향을 표시하지 않습니다.
+              </p>
+              <p>
+                매주 검증에 사용할 수 있는 검색량과 뉴스가 있는지 확인합니다. 이후 5거래일의 평균 검색 관심도가
+                직전 5거래일보다 10% 이상 증가했는지 확인한 기록 중, 관측 기간과 품질 검사를 통과한 주만 집계합니다.
+                주 수만으로 예측력을 판단할 수 없습니다. 새로운 기간에도 성능이 확인돼야 전망을 공개할 수 있습니다.
+              </p>
             </GlassCard>
           </motion.section>
 

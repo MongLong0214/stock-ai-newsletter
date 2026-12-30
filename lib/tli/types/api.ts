@@ -136,6 +136,9 @@ export interface ThemeDetail {
     stage: Stage;
     stageKo: string;
     updatedAt: string;
+    observed?: boolean;
+    hasDailyChange?: boolean;
+    hasWeeklyChange?: boolean;
     change24h: number;
     change7d: number;
     isReigniting: boolean;

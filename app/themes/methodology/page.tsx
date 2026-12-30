@@ -8,7 +8,7 @@ const articleSchema = {
   '@id': schemaIds.articleId('/themes/methodology'),
   headline: '테마 추적 알고리즘 — 점수 산출 과정 공개',
   description:
-    '테마 점수와 방향 전망이 계산되는 과정을 공개합니다.',
+    '테마 점수 산출 방법, 공통 종목 비교와 관심도 전망 검증 기준을 공개합니다.',
   author: {
     '@type': 'Organization',
     '@id': schemaIds.organization,

@@ -66,7 +66,7 @@ function DetailHeader({ theme, liveStatus }: DetailHeaderProps) {
           <div className="flex-1 min-w-0">
             <div className="flex items-center flex-wrap gap-2 sm:gap-3 mb-2">
               <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black">{theme.name}</h1>
-              <StageBadge stage={theme.score.stage} showIcon size="md" />
+              {theme.score.observed !== false && <StageBadge stage={theme.score.stage} showIcon size="md" />}
               {theme.score.isReigniting && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-mono">
                   <Zap className="w-3 h-3" />
@@ -102,13 +102,19 @@ function DetailHeader({ theme, liveStatus }: DetailHeaderProps) {
           </div>
 
           <div className="flex-shrink-0">
-            <LifecycleScore score={theme.score.value} stage={theme.score.stage} change24h={theme.score.change24h} size="lg" />
+            {theme.score.observed === false ? <p className="text-sm text-slate-400">점수 관측 없음</p> : (
+              <>
+                <LifecycleScore score={theme.score.value} stage={theme.score.stage}
+                  change24h={theme.score.hasDailyChange === false ? undefined : theme.score.change24h} size="lg" />
+                <p className="mt-2 text-center text-xs text-slate-400">점수 기준일 {theme.score.updatedAt.slice(0, 10)}</p>
+              </>
+            )}
           </div>
         </div>
 
         {/* ── Row 2: 점수 구성 + 주요 종목 ───────────────────────── */}
         <div className="mt-6 pt-6 border-t border-slate-700/40 grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <ScoreComponents components={theme.score.components} />
+          {theme.score.observed !== false && <ScoreComponents components={theme.score.components} />}
           <TopMovers stocks={theme.stocks} liveStatus={liveStatus} />
         </div>
       </motion.div>
