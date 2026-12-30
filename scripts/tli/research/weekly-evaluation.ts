@@ -3,6 +3,7 @@ import {
 } from '@/lib/tli/eval/walk-forward'
 import type { ScientificReplay } from '@/scripts/tli/learn/load-scientific-study'
 import { runScientificM1OfflineEvaluation } from '@/scripts/tli/learn/run-scientific-m1-eval'
+import type { WeeklyRehearsal } from './rehearse-weekly-m1'
 import type { EpisodeCoverage } from './weekly-episode-coverage'
 import { replayInterestPrecision } from './evaluate-interest-precision'
 import { replayWeeklyPaths, type PathPanel } from './evaluate-weekly-paths'
@@ -73,15 +74,16 @@ export function evaluateWeeklyReplay(
 }
 
 export type WeeklyReport =
-  | (ReturnType<typeof evaluateWeeklyReplay> & { episodes?: EpisodeCoverage })
+  | (ReturnType<typeof evaluateWeeklyReplay> & { episodes?: EpisodeCoverage; rehearsal?: WeeklyRehearsal | null })
   | { purpose: 'cycle_protected' }
 
 export function weeklySummary(r: WeeklyReport): string {
   const header = '## TLI 주간 검증'
   if (r.purpose === 'cycle_protected') return header + '\n\n진행 중인 연구의 평가 기간을 보호하기 위해 재학습을 건너뛰었습니다.\n'
-  const { floor: f, precision, patterns, model, episodes, phases, coverage } = r
+  const { floor: f, precision, patterns, model, episodes, phases, coverage, rehearsal } = r
   const target = f.minimum
   const hit = patterns?.peakWithin2
+  const event = patterns?.interest5
   const fmt = (n: number) => (n * 100).toFixed(1) + '%'
   return [
     header, '',
@@ -93,10 +95,14 @@ export function weeklySummary(r: WeeklyReport): string {
       + ', 소수 ' + precision.paired.brier.normalized.toFixed(5) + ', 단계 ' + precision.paired.brier.phase.toFixed(5),
     '- 이후 20거래일 경로 · 사용 가능 ' + coverage.usable + '건, 대기 ' + coverage.pending
       + '건, 응답 없음 ' + coverage.missing + '건, 불완전 ' + coverage.incomplete + '건, 변동 없음 ' + coverage.flat + '건',
+    event && '- 5거래일 상승 확률 오차(' + event.n + '건) · 유사 사례 5개 ' + event.matchedBrier.toFixed(5)
+      + ', 같은 주 무작위 5개 ' + event.randomFiveBrier.toFixed(5) + ', 같은 주 전체 ' + event.sameDatesBrier.toFixed(5),
     hit && '- 이후 20거래일 최고점 ±2일 적중(' + hit.n + '건) · 유사 사례 5개 ' + fmt(hit.matched) + ', 무작위 기준 ' + fmt(hit.control),
     episodes && '- 테마 생애 구간 · 종료 ' + episodes.closed + '건, 시작·종료 관측 ' + episodes.observed
       + '건, 정점 근거 일치 ' + episodes.supported + '건(' + episodes.distinctThemes + '개 테마), 감사 통과 '
       + episodes.audited + '건. 검증 최소 요건은 완료 구간 ' + episodes.minimumCompleted + '건',
+    rehearsal && '- 사전 학습 시험 ' + rehearsal.pairs + '건 · M1 오차 ' + rehearsal.brier.toFixed(5)
+      + ', 단계 기준 ' + rehearsal.phaseBrier.toFixed(5) + ', 개선 ' + rehearsal.improvedWeeks + '/' + rehearsal.folds.length + '주',
     model.status === 'collecting' ? '- 최소 표본 미달로 정식 모델 평가 대기'
       : '- 오프라인 모델 평가 완료 · 확률 오차 차이 ' + model.deltaBrier.toFixed(5)
         + ', 99% 상한 ' + model.upper99.toFixed(5) + ', 검정력 기준 ' + (model.plannedOrigins ? model.plannedOrigins + '주' : '미달'),

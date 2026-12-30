@@ -199,7 +199,7 @@ const joinRows = (input: ScientificM1StudyInput, originByDate: ReadonlyMap<strin
   return joinedRows
 }
 
-const buildTrainingDataset = (rows: readonly ScientificM1JoinedRow[]): M1ScientificTrainingDataset => {
+export const buildTrainingDataset = (rows: readonly ScientificM1JoinedRow[]): M1ScientificTrainingDataset => {
   const cleanRows = rows.filter((row) => !row.abstain)
   const dates = distinctOriginDates(cleanRows)
   const first = dates.at(0)
@@ -228,9 +228,13 @@ const classifyPurge = (row: ScientificM1JoinedRow, testOrigin: StudyOrigin): Sci
   return { rowId: row.id, reasons }
 }
 
+/** Rehearsals use exactly the same contract, schedule and feature join as candidate evaluation. */
+export function joinScientificM1Rows(input: ScientificM1StudyInput) {
+  return joinRows(input, assertStudySchedule(input))
+}
+
 export function buildScientificM1EvaluationPlan(input: ScientificM1StudyInput): ScientificM1EvaluationPlan {
-  const originByDate = assertStudySchedule(input)
-  const rows = joinRows(input, originByDate)
+  const rows = joinScientificM1Rows(input)
   const split = createStudyWalkForwardFolds({ origins: input.origins, rows })
   const outerFolds = split.folds.map((fold): ScientificM1OuterFold => {
     const trainingDataset = buildTrainingDataset(fold.train)

@@ -6,6 +6,7 @@ import { loadScientificReplay, retryRead } from '@/scripts/tli/learn/load-scient
 import { supabaseAdmin } from '@/scripts/tli/shared/supabase-admin'
 import { evaluateWeeklyReplay, weeklySummary, type WeeklyReport } from './weekly-evaluation'
 import { loadEpisodeCoverage } from './weekly-episode-coverage'
+import { rehearseWeeklyM1, weeklyFailure } from './rehearse-weekly-m1'
 import { loadWeeklyPanel } from './weekly-replay-source'
 
 async function protectedCycle() {
@@ -22,7 +23,7 @@ async function run(): Promise<WeeklyReport> {
   const asOf = new Date().toISOString()
   const replay = await loadScientificReplay(asOf)
   console.info('확정 자료 확인', replay.schedule.length + '주', replay.study.dataset.rows.length + '건')
-  const panel = await loadWeeklyPanel(replay)
+  const inputs = await loadWeeklyPanel(replay)
   const episodes = await loadEpisodeCoverage(asOf)
   const dir = mkdtempSync(join(tmpdir(), 'weekly-study-'))
   try {
@@ -30,8 +31,10 @@ async function run(): Promise<WeeklyReport> {
     // The Python child processes only need local files. The initialized read client keeps its own config.
     delete process.env.SUPABASE_SERVICE_ROLE_KEY
     delete process.env.NEXT_PUBLIC_SUPABASE_URL
-    const report = evaluateWeeklyReplay(replay, panel, dir)
-    return await protectedCycle() ? { purpose: 'cycle_protected' } : { ...report, episodes }
+    const report = evaluateWeeklyReplay(replay, inputs, dir)
+    const rehearsal = report.model.status === 'collecting' && report.precision
+      ? rehearseWeeklyM1(replay, inputs.panel, report.precision, dir) : null
+    return await protectedCycle() ? { purpose: 'cycle_protected' } : { ...report, episodes, rehearsal }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -43,6 +46,6 @@ run().then(report => {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary)
   console.log(summary)
 }).catch(error => {
-  console.error('Weekly research failed:', error instanceof Error ? error.message.slice(0, 350) : 'unexpected response')
+  console.error('Weekly research failed:', weeklyFailure(error))
   process.exitCode = 1
 })
